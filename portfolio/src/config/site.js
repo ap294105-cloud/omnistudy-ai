@@ -54,7 +54,7 @@ export const siteConfig = {
       tags: ['Python', 'JavaScript', 'Full-Stack'],
       image: null,
       github: 'https://github.com/ap294105-cloud/Academix-School-Management-System-At-Industrial-Grade',
-      live: 'https://academix-school-management-system-at.onrender.com',
+      live: 'https://academixmanagementsystem.netlify.app/',
     },
     {
       title: 'Portfolio 3D',
