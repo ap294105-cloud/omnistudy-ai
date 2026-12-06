@@ -29,8 +29,18 @@ export default function EssayGrader({ notes, apiBase, isDemoMode }) {
   ];
 
   const handleGrade = async () => {
+    if (!question.trim()) {
+      setError("Please provide an essay question prompt.");
+      return;
+    }
+
     if (!answer.trim()) {
       setError("Please write your essay answer before submitting.");
+      return;
+    }
+
+    if (!isDemoMode && (!notes || !notes.trim())) {
+      setError("Please add study notes in the sidebar before grading your essay.");
       return;
     }
 
@@ -58,8 +68,14 @@ export default function EssayGrader({ notes, apiBase, isDemoMode }) {
       });
 
       if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.error || "Failed to grade your essay response.");
+        let message = "Failed to grade your essay response.";
+        try {
+          const errData = await res.json();
+          if (errData?.error) message = errData.error;
+        } catch {
+          message = `Failed to grade your essay response (HTTP ${res.status}).`;
+        }
+        throw new Error(message);
       }
 
       const data = await res.json();
@@ -179,17 +195,19 @@ export default function EssayGrader({ notes, apiBase, isDemoMode }) {
             </div>
 
             {/* Critique Feedback */}
-            <div>
-              <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>Critique & Analysis</span>
-              <div className="guide-summary" style={{ marginTop: '8px', color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: '1.6' }}>
-                {report.feedback.split('\n\n').map((para, idx) => (
-                  <p key={idx}>{para}</p>
-                ))}
+            {typeof report.feedback === 'string' && report.feedback.trim() && (
+              <div>
+                <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>Critique & Analysis</span>
+                <div className="guide-summary" style={{ marginTop: '8px', color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: '1.6' }}>
+                  {report.feedback.replace(/\r\n/g, '\n').split('\n\n').map((para, idx) => (
+                    <p key={idx}>{para}</p>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Recommendations */}
-            {report.recommendations && report.recommendations.length > 0 && (
+            {Array.isArray(report.recommendations) && report.recommendations.length > 0 && (
               <div>
                 <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>Improvement Action Checklist</span>
                 <ul className="bullets-list" style={{ marginTop: '8px' }}>
