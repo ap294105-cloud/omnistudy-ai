@@ -1,26 +1,50 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, CheckCircle2, RotateCcw, HelpCircle, Eye, Volume2, VolumeX, Calendar } from 'lucide-react';
+
+function readCourseReviews(courseId) {
+  try {
+    return JSON.parse(localStorage.getItem(`study_reviews_${courseId}`)) || {};
+  } catch {
+    return {};
+  }
+}
 
 export default function Flashcards({ data, courseId }) {
   const cards = data || [];
+  const advanceTimerRef = useRef(null);
   
   // Spaced Repetition Scheduling States
-  const [cardReviews, setCardReviews] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem(`study_reviews_${courseId}`)) || {};
-    } catch {
-      return {};
-    }
-  });
+  const [cardReviews, setCardReviews] = useState(() => readCourseReviews(courseId));
 
   // Toggle for spaced rep filtering
   const [filterDueToday, setFilterDueToday] = useState(false);
   const [activeSpeech, setActiveSpeech] = useState(null);
 
-  // Sync to local storage when reviews or course changes
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [isFlipped, setIsFlipped] = useState(false);
+
+  // Reload reviews from storage when switching notebooks without overwriting the target notebook
   useEffect(() => {
-    localStorage.setItem(`study_reviews_${courseId}`, JSON.stringify(cardReviews));
-  }, [cardReviews, courseId]);
+    setCardReviews(readCourseReviews(courseId));
+    setCurrentIndex(0);
+    setIsFlipped(false);
+    if (advanceTimerRef.current) {
+      clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+  }, [courseId]);
+
+  const updateCardReviews = (updater) => {
+    setCardReviews(prev => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      try {
+        localStorage.setItem(`study_reviews_${courseId}`, JSON.stringify(next));
+      } catch (err) {
+        console.error('Failed to persist flashcard reviews', err);
+      }
+      return next;
+    });
+  };
 
   // If filtering due today, filter cards
   const filteredCards = filterDueToday 
@@ -31,9 +55,6 @@ export default function Flashcards({ data, courseId }) {
       })
     : cards;
 
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [isFlipped, setIsFlipped] = useState(false);
-
   // Reset current index if it overflows due to list size changes
   useEffect(() => {
     if (currentIndex >= filteredCards.length) {
@@ -41,17 +62,31 @@ export default function Flashcards({ data, courseId }) {
     }
   }, [filteredCards, currentIndex]);
 
+  // Clear pending advance timer on unmount
+  useEffect(() => {
+    return () => {
+      if (advanceTimerRef.current) {
+        clearTimeout(advanceTimerRef.current);
+      }
+    };
+  }, []);
+
   // Cancel speech on card change or unmount
   useEffect(() => {
-    window.speechSynthesis.cancel();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
     setActiveSpeech(null);
     return () => {
-      window.speechSynthesis.cancel();
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
     };
   }, [currentIndex]);
 
   const toggleSpeak = (text, id, event) => {
     event.stopPropagation(); // Prevent card flip on speak button click!
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     
     if (activeSpeech === id) {
       window.speechSynthesis.cancel();
@@ -93,7 +128,7 @@ export default function Flashcards({ data, courseId }) {
 
     const nextReviewDate = now + nextInterval * 24 * 60 * 60 * 1000;
 
-    setCardReviews(prev => ({
+    updateCardReviews(prev => ({
       ...prev,
       [card.id]: {
         status,
@@ -105,13 +140,14 @@ export default function Flashcards({ data, courseId }) {
     }));
 
     // Auto-advance
-    setTimeout(() => {
-      if (currentIndex < filteredCards.length - 1) {
-        setCurrentIndex(currentIndex + 1);
-        setIsFlipped(false);
-      } else {
-        setIsFlipped(false);
-      }
+    if (advanceTimerRef.current) {
+      clearTimeout(advanceTimerRef.current);
+    }
+    const maxIdx = filteredCards.length - 1;
+    advanceTimerRef.current = setTimeout(() => {
+      advanceTimerRef.current = null;
+      setCurrentIndex(prev => (prev < maxIdx ? prev + 1 : prev));
+      setIsFlipped(false);
     }, 300);
   };
 
@@ -205,7 +241,7 @@ export default function Flashcards({ data, courseId }) {
             style={{ padding: '6px 12px', fontSize: '0.8rem' }}
             onClick={() => {
               if (confirm("Reset spaced repetition history for this notebook?")) {
-                setCardReviews({});
+                updateCardReviews({});
                 setCurrentIndex(0);
               }
             }}
