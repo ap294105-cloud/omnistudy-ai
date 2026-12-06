@@ -1,55 +1,60 @@
 import React, { useState, useEffect } from 'react';
 import { Play, Pause, RotateCcw, CheckCircle, Coffee, Brain } from 'lucide-react';
 
+const TIMES = {
+  focus: 1500,       // 25m
+  shortBreak: 300,   // 5m
+  longBreak: 900     // 15m
+};
+
 export default function PomodoroTimer() {
   const [mode, setMode] = useState('focus'); // 'focus', 'shortBreak', 'longBreak'
-  const [secondsLeft, setSecondsLeft] = useState(1500); // 25 min default
+  const [secondsLeft, setSecondsLeft] = useState(TIMES.focus);
   const [isRunning, setIsRunning] = useState(false);
   const [completedSessions, setCompletedSessions] = useState(0);
-
-  // Time constants
-  const TIMES = {
-    focus: 1500,       // 25m
-    shortBreak: 300,   // 5m
-    longBreak: 900     // 15m
-  };
+  const [completionNotice, setCompletionNotice] = useState('');
 
   useEffect(() => {
-    let timer = null;
-    if (isRunning && secondsLeft > 0) {
-      timer = setInterval(() => {
-        setSecondsLeft(prev => prev - 1);
-      }, 1000);
-    } else if (secondsLeft === 0) {
-      setIsRunning(false);
-      handleCycleComplete();
-    }
-    return () => clearInterval(timer);
-  }, [isRunning, secondsLeft]);
+    if (!isRunning) return;
 
-  const handleCycleComplete = () => {
-    if (mode === 'focus') {
-      setCompletedSessions(prev => prev + 1);
-      alert("🎉 Focus session complete! Time for a short break.");
-      switchMode('shortBreak');
-    } else {
-      alert("⏱️ Break complete! Ready to focus again?");
-      switchMode('focus');
+    if (secondsLeft === 0) {
+      setIsRunning(false);
+      if (mode === 'focus') {
+        setCompletedSessions(prev => prev + 1);
+        setCompletionNotice('Focus session complete! Time for a short break.');
+        setMode('shortBreak');
+        setSecondsLeft(TIMES.shortBreak);
+      } else {
+        setCompletionNotice('Break complete! Ready to focus again?');
+        setMode('focus');
+        setSecondsLeft(TIMES.focus);
+      }
+      return;
     }
-  };
+
+    const timer = setInterval(() => {
+      setSecondsLeft(prev => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [isRunning, secondsLeft, mode]);
 
   const switchMode = (newMode) => {
     setIsRunning(false);
+    setCompletionNotice('');
     setMode(newMode);
     setSecondsLeft(TIMES[newMode]);
   };
 
   const toggleTimer = () => {
-    setIsRunning(!isRunning);
+    if (!isRunning) {
+      setCompletionNotice('');
+    }
+    setIsRunning(prev => !prev);
   };
 
   const resetTimer = () => {
     setIsRunning(false);
+    setCompletionNotice('');
     setSecondsLeft(TIMES[mode]);
   };
 
@@ -156,6 +161,12 @@ export default function PomodoroTimer() {
         </div>
 
         {/* Completion status logs */}
+        {completionNotice && (
+          <div style={{ color: 'var(--secondary)', fontSize: '0.9rem', background: 'rgba(16, 185, 129, 0.08)', padding: '8px 16px', borderRadius: '8px', border: '1px solid rgba(16, 185, 129, 0.25)' }}>
+            {completionNotice}
+          </div>
+        )}
+
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-secondary)', fontSize: '0.9rem', background: 'rgba(255,255,255,0.02)', padding: '8px 16px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
           <CheckCircle size={14} style={{ color: 'var(--secondary)' }} />
           <span>Completed focus blocks today: <strong>{completedSessions}</strong></span>
