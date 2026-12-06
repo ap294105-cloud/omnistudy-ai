@@ -66,8 +66,24 @@ def extract_response_text(response):
         raise RuntimeError("AI model returned an empty response.")
     return text
 
+def get_json_body():
+    """Parse JSON request body safely and ensure it is a JSON object."""
+    data = request.get_json(silent=True)
+    if data is None:
+        return None, (jsonify({"error": "Request body must be valid JSON."}), 400)
+    if not isinstance(data, dict):
+        return None, (jsonify({"error": "Request body must be a JSON object."}), 400)
+    return data, None
+
+
+def get_trimmed_str(data, key):
+    """Return a trimmed string value when present and valid, else empty string."""
+    val = data.get(key)
+    return val.strip() if isinstance(val, str) else ""
+
+
 def get_gemini_client():
-    key = os.environ.get("GEMINI_API_KEY")
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
         return None
     genai.configure(api_key=key)
@@ -75,7 +91,7 @@ def get_gemini_client():
 
 @app.route('/api/config-status', methods=['GET'])
 def config_status():
-    has_key = os.environ.get("GEMINI_API_KEY") is not None
+    has_key = bool(os.environ.get("GEMINI_API_KEY", "").strip())
     return jsonify({
         "status": "configured" if has_key else "missing_key",
         "message": "Gemini API Key is configured." if has_key else "Gemini API Key is missing. Please set it in your .env file."
@@ -89,9 +105,12 @@ def generate():
             "error": "Gemini API key is not configured. Please set the GEMINI_API_KEY in your .env file."
         }), 400
 
-    data = request.get_json() or {}
-    notes = data.get("notes", "").strip()
-    gen_type = data.get("type", "").strip()
+    data, err_resp = get_json_body()
+    if err_resp:
+        return err_resp
+
+    notes = get_trimmed_str(data, "notes")
+    gen_type = get_trimmed_str(data, "type")
 
     if not notes:
         return jsonify({"error": "Input notes cannot be empty."}), 400
@@ -250,15 +269,22 @@ def chat():
             "error": "Gemini API key is not configured. Please set the GEMINI_API_KEY in your .env file."
         }), 400
 
-    data = request.get_json() or {}
-    notes = data.get("notes", "").strip()
-    messages = data.get("messages", [])
+    data, err_resp = get_json_body()
+    if err_resp:
+        return err_resp
+
+    notes = get_trimmed_str(data, "notes")
+    messages = data.get("messages")
 
     if not notes:
         return jsonify({"error": "Context notes cannot be empty."}), 400
 
-    if not messages:
-        return jsonify({"error": "Message history cannot be empty."}), 400
+    if not isinstance(messages, list) or len(messages) == 0 or not all(isinstance(m, dict) for m in messages):
+        return jsonify({"error": "Messages must be a non-empty list of message objects."}), 400
+
+    user_prompt = get_trimmed_str(messages[-1], "content")
+    if not user_prompt:
+        return jsonify({"error": "Latest message content cannot be empty."}), 400
 
     # Build context
     system_instruction = f"""You are 'OmniStudy AI', an expert academic tutor.
@@ -270,17 +296,14 @@ Keep your answers clear, structured, readable, and use markdown formatting where
 Context Notes:
 {notes}"""
 
-    # Formulate prompt from messages history
-    # The last message is the user prompt
-    user_prompt = messages[-1].get("content", "")
-
     # Format history as a text log or use Gemini chat API.
     # To keep it simple and robust, we can pass the system instruction as prompt context
     # alongside the chat history and the user's latest query.
     history_str = ""
     for msg in messages[:-1]:
         role = "Student" if msg.get("role") == "user" else "Tutor"
-        history_str += f"{role}: {msg.get('content')}\n\n"
+        content = msg.get("content", "")
+        history_str += f"{role}: {content}\n\n"
 
     full_prompt = f"""{system_instruction}
 
@@ -329,10 +352,13 @@ def expand_concept():
             "error": "Gemini API key is not configured. Please set the GEMINI_API_KEY in your .env file."
         }), 400
 
-    data = request.get_json() or {}
-    notes = data.get("notes", "").strip()
-    concept_id = data.get("conceptId", "").strip()
-    concept_label = data.get("conceptLabel", "").strip()
+    data, err_resp = get_json_body()
+    if err_resp:
+        return err_resp
+
+    notes = get_trimmed_str(data, "notes")
+    concept_id = get_trimmed_str(data, "conceptId")
+    concept_label = get_trimmed_str(data, "conceptLabel")
 
     if not notes or not concept_id or not concept_label:
         return jsonify({"error": "Notes, conceptId and conceptLabel are required."}), 400
@@ -421,10 +447,13 @@ def grade_essay():
             "error": "Gemini API key is not configured. Please set the GEMINI_API_KEY in your .env file."
         }), 400
 
-    data = request.get_json() or {}
-    notes = data.get("notes", "").strip()
-    question = data.get("essayQuestion", "").strip()
-    answer = data.get("essayAnswer", "").strip()
+    data, err_resp = get_json_body()
+    if err_resp:
+        return err_resp
+
+    notes = get_trimmed_str(data, "notes")
+    question = get_trimmed_str(data, "essayQuestion")
+    answer = get_trimmed_str(data, "essayAnswer")
 
     if not notes or not question or not answer:
         return jsonify({"error": "Notes, essayQuestion, and essayAnswer are required."}), 400
@@ -475,9 +504,17 @@ def generate_mnemonics():
     if not client:
         return jsonify({"error": "Gemini API key is not configured. Please set the GEMINI_API_KEY in your .env file."}), 400
 
-    data = request.get_json() or {}
-    notes = data.get("notes", "").strip()
-    terms = data.get("terms", [])
+    data, err_resp = get_json_body()
+    if err_resp:
+        return err_resp
+
+    notes = get_trimmed_str(data, "notes")
+    raw_terms = data.get("terms")
+
+    if not isinstance(raw_terms, list):
+        return jsonify({"error": "Terms must be a non-empty list of strings."}), 400
+
+    terms = [t.strip() for t in raw_terms if isinstance(t, str) and t.strip()]
 
     if not notes or not terms:
         return jsonify({"error": "Notes and terms are required."}), 400
