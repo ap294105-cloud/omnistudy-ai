@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import SectionTitle from '../components/ui/SectionTitle';
 import { siteConfig } from '../config/site';
@@ -10,6 +10,15 @@ export default function Contact() {
     message: '',
   });
   const [submitted, setSubmitted] = useState(false);
+  const submitTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (submitTimerRef.current) {
+        clearTimeout(submitTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -19,7 +28,14 @@ export default function Contact() {
     e.preventDefault();
     // Placeholder — hook up to EmailJS, Formspree, or your backend
     setSubmitted(true);
-    setTimeout(() => setSubmitted(false), 3000);
+    setFormData({ name: '', email: '', message: '' });
+    if (submitTimerRef.current) {
+      clearTimeout(submitTimerRef.current);
+    }
+    submitTimerRef.current = setTimeout(() => {
+      submitTimerRef.current = null;
+      setSubmitted(false);
+    }, 3000);
   };
 
   return (
