@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { BookOpen, Key, CheckSquare, Lightbulb, FileText, Volume2, VolumeX, Printer, Brain, Loader2 } from 'lucide-react';
+import { BookOpen, Key, CheckSquare, Lightbulb, FileText, Volume2, VolumeX, Printer, Brain, Loader2, AlertCircle } from 'lucide-react';
 import Latex from './Latex';
 
 export default function StudyGuide({ data, notes, apiBase, isDemoMode }) {
   const [activeSpeech, setActiveSpeech] = useState(null);
   const [mnemonics, setMnemonics] = useState([]);
   const [loadingMnemonics, setLoadingMnemonics] = useState(false);
+  const [mnemonicError, setMnemonicError] = useState('');
 
   const MOCK_MNEMONICS = [
     {
@@ -22,10 +23,18 @@ export default function StudyGuide({ data, notes, apiBase, isDemoMode }) {
     }
   ];
 
+  // Reset generated mnemonics when study guide data changes
+  useEffect(() => {
+    setMnemonics([]);
+    setMnemonicError('');
+  }, [data]);
+
   // Cancel speech on unmount
   useEffect(() => {
     return () => {
-      window.speechSynthesis.cancel();
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
     };
   }, []);
 
@@ -39,9 +48,14 @@ export default function StudyGuide({ data, notes, apiBase, isDemoMode }) {
     );
   }
 
-  const { summary, keyConcepts = [], bulletPoints = [], studyTips = [] } = data;
+  const summary = typeof data.summary === 'string' ? data.summary : '';
+  const keyConcepts = Array.isArray(data.keyConcepts) ? data.keyConcepts : [];
+  const bulletPoints = Array.isArray(data.bulletPoints) ? data.bulletPoints : [];
+  const studyTips = Array.isArray(data.studyTips) ? data.studyTips : [];
 
   const toggleSpeak = (text, id) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+
     if (activeSpeech === id) {
       window.speechSynthesis.cancel();
       setActiveSpeech(null);
@@ -58,6 +72,7 @@ export default function StudyGuide({ data, notes, apiBase, isDemoMode }) {
   const handleGenerateMnemonics = async () => {
     if (loadingMnemonics || !keyConcepts.length) return;
     setLoadingMnemonics(true);
+    setMnemonicError('');
 
     if (isDemoMode) {
       setTimeout(() => {
@@ -68,18 +83,30 @@ export default function StudyGuide({ data, notes, apiBase, isDemoMode }) {
     }
 
     try {
-      const termsList = keyConcepts.map(c => c.concept);
+      const termsList = keyConcepts.map(c => c.concept).filter(Boolean);
       const res = await fetch(`${apiBase}/api/generate-mnemonics`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ notes, terms: termsList })
       });
-      if (res.ok) {
-        const data = await res.json();
-        setMnemonics(data);
+      if (!res.ok) {
+        let message = "Failed to generate mnemonics.";
+        try {
+          const errData = await res.json();
+          if (errData?.error) message = errData.error;
+        } catch {
+          message = `Failed to generate mnemonics (HTTP ${res.status}).`;
+        }
+        throw new Error(message);
       }
+      const result = await res.json();
+      if (!Array.isArray(result)) {
+        throw new Error("Unexpected response format while generating mnemonics.");
+      }
+      setMnemonics(result);
     } catch (e) {
       console.error(e);
+      setMnemonicError(e.message || "Failed to generate mnemonics.");
     } finally {
       setLoadingMnemonics(false);
     }
@@ -186,6 +213,13 @@ export default function StudyGuide({ data, notes, apiBase, isDemoMode }) {
                 )}
               </button>
             </div>
+
+            {mnemonicError && (
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', color: 'var(--danger)', fontSize: '0.85rem', background: 'rgba(239, 68, 68, 0.05)', padding: '10px 14px', borderRadius: '8px', border: '1px solid rgba(239, 68, 68, 0.1)', marginTop: '1rem' }}>
+                <AlertCircle size={16} />
+                <span>{mnemonicError}</span>
+              </div>
+            )}
 
             {mnemonics.length > 0 && (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '15px', marginTop: '1.5rem' }}>
