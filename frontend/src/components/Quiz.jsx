@@ -1,13 +1,20 @@
-import React, { useState } from 'react';
-import { Check, X, RotateCcw, AlertTriangle, ArrowRight, HelpCircle } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Check, X, RotateCcw, ArrowRight, HelpCircle } from 'lucide-react';
 
 export default function Quiz({ data }) {
-  const questions = data || [];
+  const questions = Array.isArray(data) ? data : [];
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedOption, setSelectedOption] = useState(null);
   const [score, setScore] = useState(0);
   const [showResults, setShowResults] = useState(false);
-  const [answersLog, setAnswersLog] = useState({}); // { questionIdx: { chosen, isCorrect } }
+
+  // Reset quiz progress whenever the generated quiz or active notebook changes
+  useEffect(() => {
+    setCurrentIdx(0);
+    setSelectedOption(null);
+    setScore(0);
+    setShowResults(false);
+  }, [data]);
 
   if (questions.length === 0) {
     return (
@@ -19,7 +26,9 @@ export default function Quiz({ data }) {
     );
   }
 
-  const currentQuestion = questions[currentIdx];
+  const safeIdx = currentIdx < questions.length ? currentIdx : 0;
+  const currentQuestion = questions[safeIdx];
+  const options = Array.isArray(currentQuestion?.options) ? currentQuestion.options : [];
   const totalQuestions = questions.length;
   
   const handleOptionClick = (optionIndex) => {
@@ -27,11 +36,6 @@ export default function Quiz({ data }) {
 
     const isCorrect = optionIndex === currentQuestion.correctAnswer;
     setSelectedOption(optionIndex);
-    
-    setAnswersLog(prev => ({
-      ...prev,
-      [currentIdx]: { chosen: optionIndex, isCorrect }
-    }));
 
     if (isCorrect) {
       setScore(prev => prev + 1);
@@ -40,8 +44,8 @@ export default function Quiz({ data }) {
 
   const handleNext = () => {
     setSelectedOption(null);
-    if (currentIdx < totalQuestions - 1) {
-      setCurrentIdx(prev => prev + 1);
+    if (safeIdx < totalQuestions - 1) {
+      setCurrentIdx(safeIdx + 1);
     } else {
       setShowResults(true);
     }
@@ -52,12 +56,11 @@ export default function Quiz({ data }) {
     setSelectedOption(null);
     setScore(0);
     setShowResults(false);
-    setAnswersLog({});
   };
 
   // Status computation
   const isAnswered = selectedOption !== null;
-  const progressPercent = Math.round(((currentIdx + (isAnswered ? 1 : 0)) / totalQuestions) * 100);
+  const progressPercent = Math.round(((safeIdx + (isAnswered ? 1 : 0)) / totalQuestions) * 100);
 
   if (showResults) {
     const finalPercent = Math.round((score / totalQuestions) * 100);
@@ -107,7 +110,7 @@ export default function Quiz({ data }) {
         {/* Progress indicator */}
         <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <div className="quiz-header">
-            <span>Question {currentIdx + 1} of {totalQuestions}</span>
+            <span>Question {safeIdx + 1} of {totalQuestions}</span>
             <span>Score: {score}</span>
           </div>
           <div className="quiz-progress-bar">
@@ -120,7 +123,7 @@ export default function Quiz({ data }) {
           <p className="quiz-question">{currentQuestion.question}</p>
 
           <div className="options-container">
-            {currentQuestion.options.map((option, idx) => {
+            {options.map((option, idx) => {
               let btnClass = "";
               let icon = null;
 
@@ -177,7 +180,7 @@ export default function Quiz({ data }) {
               onClick={handleNext}
               style={{ alignSelf: 'flex-end', minWidth: '120px' }}
             >
-              {currentIdx === totalQuestions - 1 ? 'See Results' : 'Next Question'}
+              {safeIdx === totalQuestions - 1 ? 'See Results' : 'Next Question'}
               <ArrowRight size={16} />
             </button>
           )}
