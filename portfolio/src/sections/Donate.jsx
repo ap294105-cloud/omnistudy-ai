@@ -1,10 +1,21 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import SectionTitle from '../components/ui/SectionTitle';
 import { siteConfig } from '../config/site';
 
 export default function Donate() {
   const [isModalOpen, setIsModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isModalOpen]);
 
   // You can change 'yourname@upi' to your actual UPI ID. 
   // The API will automatically generate a working QR code for it!
@@ -32,6 +43,7 @@ export default function Donate() {
             </p>
             
             <button
+              type="button"
               onClick={() => setIsModalOpen(true)}
               className="donate__button"
             >
@@ -60,6 +72,9 @@ export default function Donate() {
           >
             <motion.div 
               className="donate__modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="donate-modal-title"
               initial={{ scale: 0.8, opacity: 0, y: 20 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.8, opacity: 0, y: 20 }}
@@ -67,13 +82,15 @@ export default function Donate() {
               onClick={(e) => e.stopPropagation()}
             >
               <button 
+                type="button"
                 className="donate__modal-close" 
+                aria-label="Close payment modal"
                 onClick={() => setIsModalOpen(false)}
               >
                 ✕
               </button>
               
-              <h4 className="donate__modal-title">Scan to Pay</h4>
+              <h4 id="donate-modal-title" className="donate__modal-title">Scan to Pay</h4>
               <p className="donate__modal-subtitle">Paytm, PhonePe, Google Pay, or any UPI App</p>
               
               <motion.div 
