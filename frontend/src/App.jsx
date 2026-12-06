@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   BookOpen, 
   Network, 
@@ -6,7 +6,6 @@ import {
   Layers, 
   MessageSquare, 
   Sparkles, 
-  CheckCircle, 
   AlertCircle,
   Cpu,
   FileText,
@@ -70,8 +69,7 @@ export default function App() {
   
   // Dictation States
   const [isRecording, setIsRecording] = useState(false);
-  const [mediaRecorder, setMediaRecorder] = useState(null);
-  const [audioChunks, setAudioChunks] = useState([]);
+  const mediaRecorderRef = useRef(null);
 
   // Sync notebooks metadata
   useEffect(() => {
@@ -143,20 +141,39 @@ export default function App() {
     if (courses.length <= 1) return;
     if (!confirm("Are you sure you want to delete this notebook and all its study material?")) return;
     
-    setCourses(prev => prev.filter(c => c.id !== idToDelete));
+    const remaining = courses.filter(c => c.id !== idToDelete);
+    setCourses(remaining);
     
     localStorage.removeItem(`study_notes_${idToDelete}`);
     localStorage.removeItem(`study_generated_data_${idToDelete}`);
     localStorage.removeItem(`study_chat_messages_${idToDelete}`);
+    localStorage.removeItem(`study_reviews_${idToDelete}`);
     
-    if (activeCourseId === idToDelete) {
-      const remaining = courses.filter(c => c.id !== idToDelete);
+    if (activeCourseId === idToDelete && remaining.length > 0) {
       setActiveCourseId(remaining[0].id);
     }
   };
 
+  // Stop active microphone stream if component unmounts mid-recording
+  useEffect(() => {
+    return () => {
+      const recorder = mediaRecorderRef.current;
+      if (recorder) {
+        if (recorder.state !== 'inactive') {
+          recorder.stop();
+        }
+        recorder.stream?.getTracks().forEach(track => track.stop());
+      }
+    };
+  }, []);
+
   // Dictation voice recorder
   const startRecording = async () => {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setLoading(prev => ({ ...prev, error: "Audio recording is not supported in this browser." }));
+      return;
+    }
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const recorder = new MediaRecorder(stream);
@@ -169,13 +186,15 @@ export default function App() {
       };
 
       recorder.onstop = async () => {
-        const audioBlob = new Blob(chunks, { type: 'audio/wav' });
+        const mimeType = recorder.mimeType || 'audio/webm';
+        const ext = mimeType.includes('wav') ? 'wav' : mimeType.includes('ogg') ? 'ogg' : 'webm';
+        const audioBlob = new Blob(chunks, { type: mimeType });
         
         setPdfLoading(true); 
         setLoading(prev => ({ ...prev, error: "" }));
 
         const formData = new FormData();
-        formData.append("file", audioBlob, "recording.wav");
+        formData.append("file", audioBlob, `recording.${ext}`);
 
         try {
           const res = await fetch(`${API_BASE}/api/transcribe-audio`, {
@@ -203,8 +222,7 @@ export default function App() {
       };
 
       recorder.start();
-      setMediaRecorder(recorder);
-      setAudioChunks(chunks);
+      mediaRecorderRef.current = recorder;
       setIsRecording(true);
     } catch (err) {
       console.error("Recording failed to start", err);
@@ -213,9 +231,13 @@ export default function App() {
   };
 
   const stopRecording = () => {
-    if (mediaRecorder && isRecording) {
-      mediaRecorder.stop();
-      mediaRecorder.stream.getTracks().forEach(track => track.stop());
+    const recorder = mediaRecorderRef.current;
+    if (recorder && isRecording) {
+      if (recorder.state !== 'inactive') {
+        recorder.stop();
+      }
+      recorder.stream?.getTracks().forEach(track => track.stop());
+      mediaRecorderRef.current = null;
       setIsRecording(false);
     }
   };
