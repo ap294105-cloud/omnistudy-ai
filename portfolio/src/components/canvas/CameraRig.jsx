@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { useAppStore } from '../../store/useAppStore';
 import { cameraKeyframes, cameraSmoothing } from '../../config/camera';
 
-const sections = ['hero', 'about', 'projects', 'experience', 'contact'];
+const sections = ['hero', 'about', 'projects', 'experience', 'donate', 'contact'];
 const tempVec = new THREE.Vector3();
 const tempTarget = new THREE.Vector3();
 

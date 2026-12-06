@@ -1,7 +1,6 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Float, MeshDistortMaterial } from '@react-three/drei';
-import { useAppStore } from '../../store/useAppStore';
 import { sceneConfig } from '../../config/theme';
 
 export default function HeroModel() {
