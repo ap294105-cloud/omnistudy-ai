@@ -27,7 +27,16 @@ import EssayGrader from './components/EssayGrader';
 import PomodoroTimer from './components/PomodoroTimer';
 import { MOCK_STUDY_PACKAGE, MOCK_CHAT_REPLY } from './utils/mockData';
 
-const API_BASE = "http://localhost:5000";
+const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:5000";
+
+async function parseErrorMessage(res, fallbackMessage) {
+  try {
+    const errData = await res.json();
+    return errData?.error || fallbackMessage;
+  } catch {
+    return `${fallbackMessage} (HTTP ${res.status})`;
+  }
+}
 
 export default function App() {
   const [isDemoMode, setIsDemoMode] = useState(false);
@@ -203,8 +212,7 @@ export default function App() {
           });
 
           if (!res.ok) {
-            const errData = await res.json();
-            throw new Error(errData.error || "Failed to transcribe audio.");
+            throw new Error(await parseErrorMessage(res, "Failed to transcribe audio."));
           }
 
           const data = await res.json();
@@ -291,8 +299,7 @@ The general chemical equation representing photosynthesis is:
       });
 
       if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.error || "Failed to extract text from PDF.");
+        throw new Error(await parseErrorMessage(res, "Failed to extract text from PDF."));
       }
 
       const data = await res.json();
@@ -358,8 +365,7 @@ The general chemical equation representing photosynthesis is:
       });
 
       if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.error || `Failed to expand concept "${conceptLabel}".`);
+        throw new Error(await parseErrorMessage(res, `Failed to expand concept "${conceptLabel}".`));
       }
 
       const expansionData = await res.json();
@@ -463,8 +469,7 @@ The general chemical equation representing photosynthesis is:
       });
 
       if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.error || "Failed to generate study companion.");
+        throw new Error(await parseErrorMessage(res, "Failed to generate study companion."));
       }
 
       const packageData = await res.json();
@@ -520,8 +525,7 @@ The general chemical equation representing photosynthesis is:
       });
 
       if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.error || "Failed to get response from AI Tutor.");
+        throw new Error(await parseErrorMessage(res, "Failed to get response from AI Tutor."));
       }
 
       const data = await res.json();
@@ -570,9 +574,10 @@ The general chemical equation representing photosynthesis is:
               type="checkbox" 
               checked={isDemoMode}
               onChange={(e) => {
-                setIsDemoMode(e.target.checked);
-                if (e.target.checked) {
-                  setNotes("Photosynthesis is a vital biological process used by plants to turn sunlight into chemical energy...");
+                const enabled = e.target.checked;
+                setIsDemoMode(enabled);
+                if (enabled && !notes.trim()) {
+                  setNotes(sampleNotes);
                 }
               }}
               style={{ cursor: 'pointer', accentColor: 'var(--secondary)' }}
@@ -743,7 +748,9 @@ The general chemical equation representing photosynthesis is:
                   style={{ alignSelf: 'flex-start', padding: '4px 8px', fontSize: '0.75rem', minHeight: 'auto', background: 'rgba(239, 68, 68, 0.1)', borderColor: 'rgba(239, 68, 68, 0.2)', color: 'var(--text-primary)' }}
                   onClick={() => {
                     setIsDemoMode(true);
-                    setNotes("Photosynthesis is a vital biological process used by plants to turn sunlight into chemical energy...");
+                    if (!notes.trim()) {
+                      setNotes(sampleNotes);
+                    }
                     setLoading(prev => ({ ...prev, error: "" }));
                   }}
                 >
@@ -754,9 +761,9 @@ The general chemical equation representing photosynthesis is:
           )}
 
           <button 
-            className={`btn btn-primary ${(!notes.trim() || loading.isGenerating || isConfigured === false) ? 'btn-disabled' : ''}`}
+            className={`btn btn-primary ${(!notes.trim() || loading.isGenerating || (isConfigured === false && !isDemoMode)) ? 'btn-disabled' : ''}`}
             onClick={handleGenerate}
-            disabled={!notes.trim() || loading.isGenerating || isConfigured === false}
+            disabled={!notes.trim() || loading.isGenerating || (isConfigured === false && !isDemoMode)}
             style={{ width: '100%', padding: '14px 20px' }}
           >
             <Sparkles size={16} />
@@ -840,31 +847,44 @@ The general chemical equation representing photosynthesis is:
               </div>
             )}
 
-            {/* Config warning panel (if server offline or missing key) */}
-            {isConfigured === false && (
+            {/* Config warning panel (if server offline or missing key and Demo Mode is off) */}
+            {isConfigured === false && !isDemoMode && (
               <div className="api-setup-panel glass-panel">
                 <div style={{ display: 'flex', justifyContent: 'center' }}>
                   <AlertCircle size={48} style={{ color: 'var(--warning)' }} />
                 </div>
                 <h3 className="api-setup-title">Gemini API Key Required</h3>
                 <p className="api-setup-desc">
-                  To power this application, you must provide a Gemini API Key in the backend environment. 
-                  If you don't have a key, obtain one from the <a href="https://aistudio.google.com/" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)', textDecoration: 'underline' }}>Google AI Studio</a>.
+                  To power live AI generation, provide a Gemini API Key in your backend <code>.env</code> file. 
+                  If you don't have a key, obtain one from <a href="https://aistudio.google.com/" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)', textDecoration: 'underline' }}>Google AI Studio</a>, or enable Demo Mode to explore offline.
                 </p>
                 <p className="api-setup-desc" style={{ fontWeight: 600 }}>
-                  Please run the following command in your PowerShell terminal to configure the key, then refresh status:
+                  Add your key to <code>backend/.env</code> (or root <code>.env</code>) and restart or refresh status:
                 </p>
                 <div className="api-setup-code-block">
-                  {`$val = Read-Host -Prompt "Enter GEMINI_API_KEY" -AsSecureString; $BSTR = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($val); $PlainVal = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($BSTR); [System.IO.Directory]::CreateDirectory("d:\\AI INTEGRATED APP"); "GEMINI_API_KEY=$PlainVal" | Out-File -FilePath "d:\\AI INTEGRATED APP\\.env" -Encoding utf8; Write-Host "Saved API key securely."`}
+                  {`GEMINI_API_KEY=your_gemini_api_key_here`}
                 </div>
-                <button className="btn btn-primary" onClick={checkConfigStatus}>
-                  Check Config Again
-                </button>
+                <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                  <button className="btn btn-primary" onClick={checkConfigStatus}>
+                    Check Config Again
+                  </button>
+                  <button
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      setIsDemoMode(true);
+                      if (!notes.trim()) {
+                        setNotes(sampleNotes);
+                      }
+                    }}
+                  >
+                    Try Demo Mode Offline
+                  </button>
+                </div>
               </div>
             )}
 
-            {/* Displaying actual content when configured and data loaded */}
-            {isConfigured !== false && (
+            {/* Displaying actual content when configured (or Demo Mode active) and data loaded */}
+            {(isConfigured !== false || isDemoMode) && (
               <>
                 {!isDataAvailable ? (
                   <div className="empty-state">
