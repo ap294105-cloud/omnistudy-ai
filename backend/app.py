@@ -25,17 +25,23 @@ def reload_env():
 
 def safe_json_loads(text):
     import re
+    if not isinstance(text, str) or not text.strip():
+        raise json.JSONDecodeError("Empty response text", text or "", 0)
+
     text = text.strip()
-    
+
     # Remove markdown formatting if present
     if text.startswith("```"):
-        lines = text.split("\n")
-        if lines[0].startswith("```"):
+        lines = text.splitlines()
+        if lines and lines[0].startswith("```"):
             lines = lines[1:]
-        if lines[-1].strip() == "```":
+        if lines and lines[-1].strip() == "```":
             lines = lines[:-1]
         text = "\n".join(lines).strip()
-        
+
+    if not text:
+        raise json.JSONDecodeError("Empty JSON content after stripping fences", "", 0)
+
     try:
         return json.loads(text)
     except json.JSONDecodeError as je:
@@ -48,6 +54,17 @@ def safe_json_loads(text):
             return json.loads(cleaned)
         except Exception:
             raise je
+
+
+def extract_response_text(response):
+    """Safely extract text from a Gemini response, surfacing blocked/empty candidates clearly."""
+    try:
+        text = response.text
+    except ValueError as err:
+        raise RuntimeError("AI response was blocked or returned no text candidates.") from err
+    if not text or not text.strip():
+        raise RuntimeError("AI model returned an empty response.")
+    return text
 
 def get_gemini_client():
     key = os.environ.get("GEMINI_API_KEY")
@@ -208,8 +225,9 @@ Input notes:
                 "max_output_tokens": 8192
             }
         )
+        raw_text = extract_response_text(response)
         # Load and validate json parsing
-        result = safe_json_loads(response.text)
+        result = safe_json_loads(raw_text)
         return jsonify(result)
     except json.JSONDecodeError as je:
         import traceback
@@ -217,7 +235,7 @@ Input notes:
         return jsonify({
             "error": "Failed to parse API response as structured JSON.",
             "details": str(je),
-            "raw": response.text if 'response' in locals() else ""
+            "raw": raw_text if 'raw_text' in locals() else ""
         }), 500
     except Exception as e:
         import traceback
@@ -274,7 +292,7 @@ Tutor:"""
 
     try:
         response = client.generate_content(full_prompt)
-        return jsonify({"reply": response.text})
+        return jsonify({"reply": extract_response_text(response)})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -348,13 +366,14 @@ Input notes:
             prompt,
             generation_config={"response_mime_type": "application/json"}
         )
-        result = json.loads(response.text)
+        raw_text = extract_response_text(response)
+        result = safe_json_loads(raw_text)
         return jsonify(result)
     except json.JSONDecodeError as je:
         return jsonify({
             "error": "Failed to parse API response as structured JSON.",
             "details": str(je),
-            "raw": response.text if 'response' in locals() else ""
+            "raw": raw_text if 'raw_text' in locals() else ""
         }), 500
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -388,7 +407,7 @@ def transcribe_audio():
             prompt
         ])
         
-        return jsonify({"text": response.text.strip()})
+        return jsonify({"text": extract_response_text(response).strip()})
     except Exception as e:
         import traceback
         traceback.print_exc()
@@ -436,8 +455,15 @@ Return ONLY valid structured JSON. Do not include conversational text or formatt
             prompt,
             generation_config={"response_mime_type": "application/json"}
         )
-        result = safe_json_loads(response.text)
+        raw_text = extract_response_text(response)
+        result = safe_json_loads(raw_text)
         return jsonify(result)
+    except json.JSONDecodeError as je:
+        return jsonify({
+            "error": "Failed to parse essay grading response as structured JSON.",
+            "details": str(je),
+            "raw": raw_text if 'raw_text' in locals() else ""
+        }), 500
     except Exception as e:
         import traceback
         traceback.print_exc()
@@ -479,8 +505,15 @@ Return ONLY valid structured JSON.
             prompt,
             generation_config={"response_mime_type": "application/json"}
         )
-        result = safe_json_loads(response.text)
+        raw_text = extract_response_text(response)
+        result = safe_json_loads(raw_text)
         return jsonify(result)
+    except json.JSONDecodeError as je:
+        return jsonify({
+            "error": "Failed to parse mnemonics response as structured JSON.",
+            "details": str(je),
+            "raw": raw_text if 'raw_text' in locals() else ""
+        }), 500
     except Exception as e:
         import traceback
         traceback.print_exc()
