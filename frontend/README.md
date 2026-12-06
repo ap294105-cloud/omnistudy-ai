@@ -1,16 +1,38 @@
-# React + Vite
+# OmniStudy AI — Web Dashboard
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React 19 + Vite web workspace for OmniStudy AI. It connects to the Flask + Gemini backend (or runs offline in Demo Mode) to turn study notes, PDFs, and microphone dictations into structured learning tools.
 
-Currently, two official plugins are available:
+## Features & Components
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+| Component | File | Purpose |
+| --- | --- | --- |
+| Workspace Shell | `src/App.jsx` | Multi-notebook `localStorage` state, PDF drag-and-drop upload, voice dictation, Demo Mode toggle, and tab routing |
+| Study Guide | `src/components/StudyGuide.jsx` | Executive summary, key concepts, takeaways, study tips, KaTeX math rendering, Text-to-Speech, print stylesheet, and mnemonic builder |
+| Concept Mind Map | `src/components/MindMap.jsx` | Interactive SVG hierarchy with pan/zoom controls, node inspector drawer, and Deep Dive node expansion |
+| Flashcards | `src/components/Flashcards.jsx` | 3D flip cards with SM-2 spaced repetition (`Due Today` filter and per-notebook review storage) |
+| Practice Quiz | `src/components/Quiz.jsx` | Multiple-choice quizzes with instant answer explanations and final score summary |
+| AI Tutor Chat | `src/components/Chat.jsx` | Context-aware Q&A tutor with markdown formatting |
+| Concept Match Game | `src/components/MatchGame.jsx` | Timed term-to-definition matching grid |
+| Essay Grader | `src/components/EssayGrader.jsx` | Rubric-based essay evaluation (Accuracy, Completeness, Clarity) with model answers |
+| Focus Timer | `src/components/PomodoroTimer.jsx` | 25m Focus / 5m Short Break / 15m Long Break circular timer |
+| LaTeX Renderer | `src/components/Latex.jsx` | Renders `$...$` inline and `$$...$$` block math via KaTeX loaded in `index.html` |
 
-## React Compiler
+## Configuration
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+By default the dashboard communicates with the Flask API at `http://localhost:5000`. Override this with a `.env` file in `frontend/`:
 
-## Expanding the Oxlint configuration
+```env
+VITE_API_BASE=http://localhost:5000
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+If the backend is offline or no `GEMINI_API_KEY` is configured, enable **Demo Mode** in the header (or from the setup panel) to explore all tabs using `src/utils/mockData.js`.
+
+## Scripts
+
+```bash
+npm install      # Install dependencies
+npm run dev      # Start Vite dev server (http://localhost:5173)
+npm run lint     # Run oxlint across src/
+npm run build    # Build production bundle to dist/
+npm run preview  # Preview production build locally
+```
