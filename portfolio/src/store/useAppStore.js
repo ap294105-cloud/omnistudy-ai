@@ -15,6 +15,7 @@ export const useAppStore = create((set) => ({
     about: 0,
     projects: 0,
     experience: 0,
+    donate: 0,
     contact: 0,
   },
   setScrollProgress: (section, progress) =>

@@ -49,7 +49,7 @@ export default function ProjectCard({ project, index }) {
           ))}
         </div>
         <div className="project-card__links">
-          {project.github && (
+          {project.github && project.github !== '#' && (
             <a
               href={project.github}
               target="_blank"
@@ -59,7 +59,7 @@ export default function ProjectCard({ project, index }) {
               GitHub →
             </a>
           )}
-          {project.live && (
+          {project.live && project.live !== '#' && (
             <a
               href={project.live}
               target="_blank"
