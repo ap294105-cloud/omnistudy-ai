@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { HelpCircle, RefreshCw, Trophy, Clock, Check } from 'lucide-react';
 
 export default function MatchGame({ data }) {
-  const keyConcepts = data?.keyConcepts || [];
+  const keyConcepts = Array.isArray(data?.keyConcepts) ? data.keyConcepts : [];
+  const errorTimerRef = useRef(null);
   
   const [deck, setDeck] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
@@ -14,12 +15,28 @@ export default function MatchGame({ data }) {
   const [matchesCount, setMatchesCount] = useState(0);
 
   // Initialize deck
-  const initGame = () => {
-    if (keyConcepts.length < 2) return;
+  const initGame = useCallback(() => {
+    if (errorTimerRef.current) {
+      clearTimeout(errorTimerRef.current);
+      errorTimerRef.current = null;
+    }
+
+    const concepts = Array.isArray(data?.keyConcepts) ? data.keyConcepts : [];
+    if (concepts.length < 2) {
+      setDeck([]);
+      setSelectedId(null);
+      setMatchedIds(new Set());
+      setErrorIds(new Set());
+      setSeconds(0);
+      setMatchesCount(0);
+      setGameStarted(false);
+      setGameWon(false);
+      return;
+    }
     
     // Choose at most 4 random concepts
-    const shuffled = [...keyConcepts].sort(() => 0.5 - Math.random());
-    const selectedConcepts = shuffled.slice(0, Math.min(4, keyConcepts.length));
+    const shuffled = [...concepts].sort(() => 0.5 - Math.random());
+    const selectedConcepts = shuffled.slice(0, Math.min(4, concepts.length));
     
     const termCards = selectedConcepts.map((item, idx) => ({
       id: `term-${idx}`,
@@ -45,11 +62,19 @@ export default function MatchGame({ data }) {
     setMatchesCount(0);
     setGameStarted(true);
     setGameWon(false);
-  };
+  }, [data]);
 
   useEffect(() => {
     initGame();
-  }, [data]);
+  }, [initGame]);
+
+  useEffect(() => {
+    return () => {
+      if (errorTimerRef.current) {
+        clearTimeout(errorTimerRef.current);
+      }
+    };
+  }, []);
 
   // Timer Effect
   useEffect(() => {
@@ -86,6 +111,10 @@ export default function MatchGame({ data }) {
 
     // A second card is clicked. Find the first card
     const firstCard = deck.find(c => c.id === selectedId);
+    if (!firstCard) {
+      setSelectedId(card.id);
+      return;
+    }
     
     // Check if types match (cannot match term to term, or definition to definition)
     if (firstCard.type === card.type) {
@@ -109,7 +138,11 @@ export default function MatchGame({ data }) {
       setSelectedId(null);
 
       // Reset error outline after animation finishes
-      setTimeout(() => {
+      if (errorTimerRef.current) {
+        clearTimeout(errorTimerRef.current);
+      }
+      errorTimerRef.current = setTimeout(() => {
+        errorTimerRef.current = null;
         setErrorIds(new Set());
       }, 800);
     }
