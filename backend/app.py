@@ -325,22 +325,29 @@ def parse_pdf():
         return jsonify({"error": "No file part in the request."}), 400
     
     file = request.files['file']
-    if file.filename == '':
+    if not file.filename:
         return jsonify({"error": "No selected file."}), 400
-        
+
     if not file.filename.lower().endswith('.pdf'):
         return jsonify({"error": "Only PDF files are supported."}), 400
 
     try:
         from pypdf import PdfReader
         reader = PdfReader(file)
+        if reader.is_encrypted:
+            return jsonify({"error": "Encrypted PDFs are not supported. Please upload an unlocked PDF."}), 400
+
         text = ""
         for page in reader.pages:
             extracted = page.extract_text()
             if extracted:
                 text += extracted + "\n"
-        
-        return jsonify({"text": text.strip()})
+
+        cleaned_text = text.strip()
+        if not cleaned_text:
+            return jsonify({"error": "No extractable text found in the uploaded PDF."}), 422
+
+        return jsonify({"text": cleaned_text})
     except Exception as e:
         return jsonify({"error": f"Failed to parse PDF: {str(e)}"}), 500
 
@@ -416,12 +423,16 @@ def transcribe_audio():
         return jsonify({"error": "No file part in the request."}), 400
     
     file = request.files['file']
-    if file.filename == '':
+    if not file.filename:
         return jsonify({"error": "No selected file."}), 400
 
     try:
         audio_bytes = file.read()
-        mime_type = file.content_type or "audio/wav"
+        if not audio_bytes:
+            return jsonify({"error": "Uploaded audio file is empty."}), 400
+
+        raw_mime = (file.content_type or "").split(";")[0].strip().lower()
+        mime_type = raw_mime if raw_mime.startswith("audio/") else "audio/wav"
         
         prompt = "Transcribe this audio recording into detailed, clear study notes. Organize the transcript with clear headers, key points, and definitions where appropriate so the student can study it."
         
@@ -557,4 +568,6 @@ Return ONLY valid structured JSON.
         return jsonify({"error": str(e)}), 500
 
 if __name__ == '__main__':
-    app.run(debug=True, port=5000)
+    port = int(os.environ.get("PORT", 5000))
+    debug_mode = os.environ.get("FLASK_DEBUG", "false").strip().lower() in ("1", "true", "yes")
+    app.run(debug=debug_mode, port=port)
