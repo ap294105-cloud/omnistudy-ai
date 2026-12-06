@@ -13,10 +13,15 @@ export default function MindMap({ data, onAskAboutConcept, onExpandConcept }) {
 
   // Spanning tree DFS layout algorithm to ensure correct structure & no orphan nodes
   useEffect(() => {
-    if (!data || !data.nodes || data.nodes.length === 0) return;
+    if (!data || !Array.isArray(data.nodes) || data.nodes.length === 0) {
+      setNodes([]);
+      setEdges([]);
+      setSelectedNode(null);
+      return;
+    }
 
     const rawNodes = data.nodes;
-    const rawEdges = data.edges || [];
+    const rawEdges = Array.isArray(data.edges) ? data.edges : [];
 
     // 1. Find root node
     let root = rawNodes.find(n => n.type === 'root') || rawNodes[0];
@@ -125,7 +130,7 @@ export default function MindMap({ data, onAskAboutConcept, onExpandConcept }) {
   // Dragging handlers
   const handleMouseDown = (e) => {
     // Only drag if left click and clicking on canvas background, not on buttons/sidebar
-    if (e.button !== 0 || e.target.tagName === 'button' || e.target.closest('.mindmap-sidebar') || e.target.closest('.mindmap-controls')) return;
+    if (e.button !== 0 || e.target.closest('button') || e.target.closest('.mindmap-sidebar') || e.target.closest('.mindmap-controls')) return;
     setIsDragging(true);
     setDragStart({ x: e.clientX - transform.x, y: e.clientY - transform.y });
   };
@@ -144,7 +149,7 @@ export default function MindMap({ data, onAskAboutConcept, onExpandConcept }) {
   };
 
   // Node styles configuration
-  const getNodeColor = (type, isSelected, isHovered) => {
+  const getNodeColor = (type, isSelected) => {
     if (type === 'root') {
       return {
         fill: 'rgba(99, 102, 241, 0.25)',
@@ -224,7 +229,8 @@ export default function MindMap({ data, onAskAboutConcept, onExpandConcept }) {
             {nodes.map((node) => {
               const isSelected = selectedNode && selectedNode.id === node.id;
               const isHovered = hoveredNode && hoveredNode.id === node.id;
-              const colors = getNodeColor(node.type, isSelected, isHovered);
+              const colors = getNodeColor(node.type, isSelected);
+              const nodeLabel = typeof node.label === 'string' && node.label ? node.label : 'Untitled';
 
               // Dimensions depending on level
               const width = node.type === 'root' ? 180 : node.type === 'topic' ? 160 : 140;
@@ -278,7 +284,7 @@ export default function MindMap({ data, onAskAboutConcept, onExpandConcept }) {
                     textAnchor="middle"
                     dy=".35em"
                   >
-                    {node.label.length > 20 ? `${node.label.substring(0, 18)}...` : node.label}
+                    {nodeLabel.length > 20 ? `${nodeLabel.substring(0, 18)}...` : nodeLabel}
                   </text>
                 </g>
               );
