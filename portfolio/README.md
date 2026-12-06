@@ -1,16 +1,29 @@
-# React + Vite
+# 3D Developer Portfolio
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Interactive 3D developer portfolio built with React 19, React Three Fiber, Three.js, GSAP ScrollTrigger, Lenis smooth scrolling, Motion, Zustand, and Tailwind CSS.
 
-Currently, two official plugins are available:
+## Key Modules
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+| Directory / File | Purpose |
+| --- | --- |
+| `src/components/canvas/` | 3D scene (`Scene.jsx`, `HeroModel.jsx`, `Particles.jsx`, `CameraRig.jsx`, `Effects.jsx`) |
+| `src/sections/` | Page sections (`Hero`, `About`, `Projects`, `Experience`, `Donate`, `Contact`) |
+| `src/config/site.js` | Profile bio, skills, project cards, experience entries, and navigation links |
+| `src/config/camera.js` | Per-section 3D camera keyframes and smoothing settings |
+| `src/config/theme.js` | 3D scene material, lighting, and mobile particle overrides |
+| `src/store/useAppStore.js` | Zustand store tracking loading state, active section, scroll progress, and mobile viewport |
+| `src/hooks/` | `useScrollProgress.js` (GSAP ScrollTrigger sync) and `useMediaQuery.js` |
 
-## React Compiler
+## Customization
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Edit `src/config/site.js` to update bio, skills, projects, experience, and social links. Adjust 3D camera positions and scene aesthetics in `src/config/camera.js` and `src/config/theme.js`.
 
-## Expanding the Oxlint configuration
+## Scripts
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+```bash
+npm install      # Install dependencies
+npm run dev      # Start Vite dev server
+npm run lint     # Run oxlint across src/
+npm run build    # Build production bundle to dist/
+npm run preview  # Preview production build locally
+```
