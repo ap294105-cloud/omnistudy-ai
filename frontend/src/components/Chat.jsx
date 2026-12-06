@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Send, User, Bot, HelpCircle, Loader2 } from 'lucide-react';
+import { Send, User, Bot, Loader2 } from 'lucide-react';
 
 export default function Chat({ messages, onSendMessage, isGenerating }) {
   const [input, setInput] = useState('');
@@ -19,27 +19,29 @@ export default function Chat({ messages, onSendMessage, isGenerating }) {
 
   // Safe markdown to HTML formatter helper
   const renderMarkdown = (text) => {
-    if (!text) return '';
+    if (typeof text !== 'string' || !text) return '';
     
-    // Basic escapes
+    // Basic escapes and CRLF normalization
     let html = text
+      .replace(/\r\n/g, '\n')
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
 
     // Bold (**text**)
-    html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+    html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
 
     // Italic (*text*)
-    html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
+    html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
 
     // Inline Code (`code`)
-    html = html.replace(/`(.*?)`/g, '<code style="background: rgba(255,255,255,0.06); padding: 2px 4px; border-radius: 4px; font-family: monospace; font-size: 0.85em; color: var(--primary);">$1</code>');
+    html = html.replace(/`([^`]+)`/g, '<code style="background: rgba(255,255,255,0.06); padding: 2px 4px; border-radius: 4px; font-family: monospace; font-size: 0.85em; color: var(--primary);">$1</code>');
 
     // Process blocks split by double newlines
-    const blocks = html.split('\n\n');
+    const blocks = html.split(/\n{2,}/);
     return blocks.map((block) => {
       const trimmed = block.trim();
+      if (!trimmed) return '';
       
       // Unordered lists
       if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
