@@ -8,24 +8,26 @@ export default function Loader() {
   const setLoaded = useAppStore((s) => s.setLoaded);
 
   useEffect(() => {
+    if (progress >= 100) return;
+
     // Fast simulated progress since we don't have heavy external 3D assets to load
     const interval = setInterval(() => {
-      setProgress((prev) => {
-        if (prev >= 100) {
-          clearInterval(interval);
-          setTimeout(() => {
-            setVisible(false);
-            setLoaded();
-          }, 400); // Small delay to let the UI finish animating
-          return 100;
-        }
-        // Jump quickly
-        return prev + Math.random() * 25 + 5; 
-      });
+      setProgress((prev) => Math.min(100, prev + Math.random() * 25 + 5));
     }, 100);
 
     return () => clearInterval(interval);
-  }, [setLoaded]);
+  }, [progress]);
+
+  useEffect(() => {
+    if (progress < 100) return;
+
+    const timer = setTimeout(() => {
+      setVisible(false);
+      setLoaded();
+    }, 400); // Small delay to let the UI finish animating
+
+    return () => clearTimeout(timer);
+  }, [progress, setLoaded]);
 
   return (
     <AnimatePresence>
