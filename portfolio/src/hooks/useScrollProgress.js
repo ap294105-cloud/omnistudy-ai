@@ -5,7 +5,7 @@ import { useAppStore } from '../store/useAppStore';
 
 gsap.registerPlugin(ScrollTrigger);
 
-const sections = ['hero', 'about', 'projects', 'experience', 'contact'];
+const sections = ['hero', 'about', 'projects', 'experience', 'donate', 'contact'];
 
 export function useScrollProgress() {
   const setScrollProgress = useAppStore((s) => s.setScrollProgress);
