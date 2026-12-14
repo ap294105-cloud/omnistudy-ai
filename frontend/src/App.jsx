@@ -38,18 +38,46 @@ async function parseErrorMessage(res, fallbackMessage) {
   }
 }
 
+const EMPTY_GENERATED_DATA = {
+  mindmap: null,
+  guide: null,
+  flashcards: null,
+  quiz: null
+};
+
+function readInitialCourses() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem('study_courses'));
+    const valid = Array.isArray(parsed)
+      ? parsed.filter(c => c && typeof c.id === 'string' && typeof c.name === 'string')
+      : [];
+    return valid.length > 0 ? valid : [{ id: 'default', name: 'Default Notebook' }];
+  } catch {
+    return [{ id: 'default', name: 'Default Notebook' }];
+  }
+}
+
+function readCourseJson(key, fallback) {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key));
+    return parsed ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export default function App() {
   const [isDemoMode, setIsDemoMode] = useState(false);
   
   // Course notebooks list state
-  const [courses, setCourses] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('study_courses')) || [{ id: 'default', name: 'Default Notebook' }];
-    } catch {
-      return [{ id: 'default', name: 'Default Notebook' }];
-    }
+  const [courses, setCourses] = useState(readInitialCourses);
+  const [activeCourseId, setActiveCourseId] = useState(() => {
+    const initialCourses = readInitialCourses();
+    const savedId = localStorage.getItem('study_active_course_id');
+    return initialCourses.some(c => c.id === savedId) ? savedId : initialCourses[0].id;
   });
-  const [activeCourseId, setActiveCourseId] = useState(() => localStorage.getItem('study_active_course_id') || 'default');
+  const activeCourseIdRef = useRef(activeCourseId);
+  activeCourseIdRef.current = activeCourseId;
 
   const [notes, setNotes] = useState('');
   const [isConfigured, setIsConfigured] = useState(null);
@@ -95,22 +123,20 @@ export default function App() {
     
     setNotes(localStorage.getItem(`study_notes_${activeCourseId}`) || '');
     
-    try {
-      setGeneratedData(JSON.parse(localStorage.getItem(`study_generated_data_${activeCourseId}`)) || {
-        mindmap: null,
-        guide: null,
-        flashcards: null,
-        quiz: null
+    const savedGenerated = readCourseJson(`study_generated_data_${activeCourseId}`, EMPTY_GENERATED_DATA);
+    if (savedGenerated && typeof savedGenerated === 'object' && !Array.isArray(savedGenerated)) {
+      setGeneratedData({
+        mindmap: savedGenerated.mindmap ?? null,
+        guide: savedGenerated.guide ?? null,
+        flashcards: savedGenerated.flashcards ?? null,
+        quiz: savedGenerated.quiz ?? null
       });
-    } catch {
-      setGeneratedData({ mindmap: null, guide: null, flashcards: null, quiz: null });
+    } else {
+      setGeneratedData(EMPTY_GENERATED_DATA);
     }
-    
-    try {
-      setChatMessages(JSON.parse(localStorage.getItem(`study_chat_messages_${activeCourseId}`)) || []);
-    } catch {
-      setChatMessages([]);
-    }
+
+    const savedChat = readCourseJson(`study_chat_messages_${activeCourseId}`, []);
+    setChatMessages(Array.isArray(savedChat) ? savedChat : []);
   }, [activeCourseId]);
 
   // Sync state modifications to current active course ID
@@ -195,6 +221,7 @@ export default function App() {
       };
 
       recorder.onstop = async () => {
+        const targetCourseId = activeCourseIdRef.current;
         const mimeType = recorder.mimeType || 'audio/webm';
         const ext = mimeType.includes('wav') ? 'wav' : mimeType.includes('ogg') ? 'ogg' : 'webm';
         const audioBlob = new Blob(chunks, { type: mimeType });
@@ -220,7 +247,12 @@ export default function App() {
             throw new Error("Could not transcribe any audio content.");
           }
 
-          setNotes(prev => prev ? `${prev}\n\n${data.text}` : data.text);
+          if (activeCourseIdRef.current === targetCourseId) {
+            setNotes(prev => prev ? `${prev}\n\n${data.text}` : data.text);
+          } else {
+            const existing = localStorage.getItem(`study_notes_${targetCourseId}`) || '';
+            localStorage.setItem(`study_notes_${targetCourseId}`, existing ? `${existing}\n\n${data.text}` : data.text);
+          }
         } catch (err) {
           console.error(err);
           setLoading(prev => ({ ...prev, error: err.message || "Failed to transcribe audio." }));
@@ -281,11 +313,12 @@ The general chemical equation representing photosynthesis is:
   // Handle PDF text extraction
   const handlePdfUpload = async (file) => {
     if (!file) return;
-    if (file.type !== "application/pdf" && !file.name.endsWith(".pdf")) {
+    if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
       setLoading(prev => ({ ...prev, error: "Only PDF files are supported." }));
       return;
     }
 
+    const targetCourseId = activeCourseIdRef.current;
     setPdfLoading(true);
     setLoading(prev => ({ ...prev, error: "" }));
 
@@ -307,7 +340,11 @@ The general chemical equation representing photosynthesis is:
         throw new Error("No readable text found in PDF.");
       }
 
-      setNotes(data.text);
+      if (activeCourseIdRef.current === targetCourseId) {
+        setNotes(data.text);
+      } else {
+        localStorage.setItem(`study_notes_${targetCourseId}`, data.text);
+      }
     } catch (err) {
       console.error(err);
       setLoading(prev => ({ ...prev, error: err.message || "Failed to parse PDF." }));
@@ -320,6 +357,19 @@ The general chemical equation representing photosynthesis is:
   const handleExpandConcept = async (conceptId, conceptLabel) => {
     if (loading.isGenerating) return;
 
+    const targetCourseId = activeCourseIdRef.current;
+    const applyExpansion = (updater) => {
+      if (activeCourseIdRef.current === targetCourseId) {
+        setGeneratedData(updater);
+      } else {
+        const stored = readCourseJson(`study_generated_data_${targetCourseId}`, EMPTY_GENERATED_DATA);
+        const updated = updater(stored);
+        if (updated) {
+          localStorage.setItem(`study_generated_data_${targetCourseId}`, JSON.stringify(updated));
+        }
+      }
+    };
+
     setLoading({
       isGenerating: true,
       taskName: `Performing Deep Dive on "${conceptLabel}"...`,
@@ -328,10 +378,10 @@ The general chemical equation representing photosynthesis is:
 
     if (isDemoMode) {
       setTimeout(() => {
-        setGeneratedData(prev => {
+        applyExpansion(prev => {
           if (!prev || !prev.mindmap) return prev;
-          const mergedNodes = [...prev.mindmap.nodes];
-          const mergedEdges = [...prev.mindmap.edges];
+          const mergedNodes = [...(prev.mindmap.nodes || [])];
+          const mergedEdges = [...(prev.mindmap.edges || [])];
           const newId = `n-dive-${Date.now()}`;
           mergedNodes.push({
             id: newId,
@@ -371,7 +421,7 @@ The general chemical equation representing photosynthesis is:
       const expansionData = await res.json();
 
       // Merge new nodes and edges, preventing duplicates
-      setGeneratedData(prev => {
+      applyExpansion(prev => {
         if (!prev || !prev.mindmap) return prev;
         
         const existingNodes = prev.mindmap.nodes || [];
@@ -427,29 +477,33 @@ The general chemical equation representing photosynthesis is:
       return;
     }
 
+    const targetCourseId = activeCourseIdRef.current;
+    const sourceNotes = notes;
+
     setLoading({
       isGenerating: true,
       taskName: 'Analyzing text & generating study companion...',
       error: ''
     });
 
-    setGeneratedData({
-      mindmap: null,
-      guide: null,
-      flashcards: null,
-      quiz: null
-    });
+    setGeneratedData(EMPTY_GENERATED_DATA);
     setChatMessages([]);
 
     if (isDemoMode) {
       setTimeout(() => {
-        setGeneratedData({
+        const nextPackage = {
           mindmap: MOCK_STUDY_PACKAGE.mindmap,
           guide: MOCK_STUDY_PACKAGE.guide,
           flashcards: MOCK_STUDY_PACKAGE.flashcards,
           quiz: MOCK_STUDY_PACKAGE.quiz
-        });
-        setActiveTab('guide');
+        };
+        if (activeCourseIdRef.current === targetCourseId) {
+          setGeneratedData(nextPackage);
+          setActiveTab('guide');
+        } else {
+          localStorage.setItem(`study_generated_data_${targetCourseId}`, JSON.stringify(nextPackage));
+          localStorage.setItem(`study_chat_messages_${targetCourseId}`, JSON.stringify([]));
+        }
         setLoading({
           isGenerating: false,
           taskName: '',
@@ -465,7 +519,7 @@ The general chemical equation representing photosynthesis is:
       const res = await fetch(`${API_BASE}/api/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notes, type: 'all' })
+        body: JSON.stringify({ notes: sourceNotes, type: 'all' })
       });
 
       if (!res.ok) {
@@ -473,16 +527,21 @@ The general chemical equation representing photosynthesis is:
       }
 
       const packageData = await res.json();
+      const nextPackage = {
+        mindmap: packageData.mindmap ?? null,
+        guide: packageData.guide ?? null,
+        flashcards: packageData.flashcards ?? null,
+        quiz: packageData.quiz ?? null
+      };
 
-      setGeneratedData({
-        mindmap: packageData.mindmap,
-        guide: packageData.guide,
-        flashcards: packageData.flashcards,
-        quiz: packageData.quiz
-      });
-      
-      // Auto switch to study guide
-      setActiveTab('guide');
+      if (activeCourseIdRef.current === targetCourseId) {
+        setGeneratedData(nextPackage);
+        // Auto switch to study guide
+        setActiveTab('guide');
+      } else {
+        localStorage.setItem(`study_generated_data_${targetCourseId}`, JSON.stringify(nextPackage));
+        localStorage.setItem(`study_chat_messages_${targetCourseId}`, JSON.stringify([]));
+      }
       
       setLoading({
         isGenerating: false,
@@ -501,14 +560,29 @@ The general chemical equation representing photosynthesis is:
 
   // Handle chatbot messages
   const handleSendMessage = async (text) => {
+    const targetCourseId = activeCourseIdRef.current;
     const newUserMessage = { role: 'user', content: text };
     const updatedMessages = [...chatMessages, newUserMessage];
+    const requestMessages = updatedMessages
+      .filter(m => !m.isError)
+      .map(({ role, content }) => ({ role, content }));
+
     setChatMessages(updatedMessages);
     setIsChatGenerating(true);
 
+    const appendReply = (assistantMsg) => {
+      if (activeCourseIdRef.current === targetCourseId) {
+        setChatMessages(prev => [...prev, assistantMsg]);
+      } else {
+        const stored = readCourseJson(`study_chat_messages_${targetCourseId}`, []);
+        const next = [...(Array.isArray(stored) ? stored : []), newUserMessage, assistantMsg];
+        localStorage.setItem(`study_chat_messages_${targetCourseId}`, JSON.stringify(next));
+      }
+    };
+
     if (isDemoMode) {
       setTimeout(() => {
-        setChatMessages(prev => [...prev, { role: 'assistant', content: MOCK_CHAT_REPLY }]);
+        appendReply({ role: 'assistant', content: MOCK_CHAT_REPLY });
         setIsChatGenerating(false);
       }, 600);
       return;
@@ -520,7 +594,7 @@ The general chemical equation representing photosynthesis is:
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           notes,
-          messages: updatedMessages
+          messages: requestMessages
         })
       });
 
@@ -529,13 +603,14 @@ The general chemical equation representing photosynthesis is:
       }
 
       const data = await res.json();
-      setChatMessages(prev => [...prev, { role: 'assistant', content: data.reply }]);
+      appendReply({ role: 'assistant', content: data.reply });
     } catch (err) {
       console.error(err);
-      setChatMessages(prev => [...prev, { 
-        role: 'assistant', 
-        content: `⚠️ **Error**: ${err.message || "Failed to connect to the tutor service."}` 
-      }]);
+      appendReply({
+        role: 'assistant',
+        isError: true,
+        content: `⚠️ **Error**: ${err.message || "Failed to connect to the tutor service."}`
+      });
     } finally {
       setIsChatGenerating(false);
     }
@@ -547,7 +622,12 @@ The general chemical equation representing photosynthesis is:
     handleSendMessage(`Can you explain the concept of "${conceptName}" in more detail?`);
   };
 
-  const isDataAvailable = generatedData.guide !== null;
+  const isDataAvailable = Boolean(
+    generatedData.guide ||
+    generatedData.mindmap ||
+    (Array.isArray(generatedData.flashcards) && generatedData.flashcards.length > 0) ||
+    (Array.isArray(generatedData.quiz) && generatedData.quiz.length > 0)
+  );
 
   return (
     <div className="app-container">
@@ -678,6 +758,7 @@ The general chemical equation representing photosynthesis is:
                   if (e.target.files && e.target.files[0]) {
                     handlePdfUpload(e.target.files[0]);
                   }
+                  e.target.value = '';
                 }}
                 disabled={pdfLoading || loading.isGenerating}
               />
