@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { BookOpen, Key, CheckSquare, Lightbulb, FileText, Volume2, VolumeX, Printer, Brain, Loader2, AlertCircle } from 'lucide-react';
 import Latex from './Latex';
 
@@ -7,6 +7,8 @@ export default function StudyGuide({ data, notes, apiBase, isDemoMode }) {
   const [mnemonics, setMnemonics] = useState([]);
   const [loadingMnemonics, setLoadingMnemonics] = useState(false);
   const [mnemonicError, setMnemonicError] = useState('');
+  const mnemonicReqIdRef = useRef(0);
+  const demoTimerRef = useRef(null);
 
   const MOCK_MNEMONICS = [
     {
@@ -23,15 +25,24 @@ export default function StudyGuide({ data, notes, apiBase, isDemoMode }) {
     }
   ];
 
-  // Reset generated mnemonics when study guide data changes
+  // Reset generated mnemonics and invalidate in-flight requests when study guide data changes
   useEffect(() => {
+    mnemonicReqIdRef.current += 1;
+    if (demoTimerRef.current) {
+      clearTimeout(demoTimerRef.current);
+      demoTimerRef.current = null;
+    }
     setMnemonics([]);
     setMnemonicError('');
+    setLoadingMnemonics(false);
   }, [data]);
 
-  // Cancel speech on unmount
+  // Cancel speech and pending demo timer on unmount
   useEffect(() => {
     return () => {
+      if (demoTimerRef.current) {
+        clearTimeout(demoTimerRef.current);
+      }
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
@@ -49,9 +60,15 @@ export default function StudyGuide({ data, notes, apiBase, isDemoMode }) {
   }
 
   const summary = typeof data.summary === 'string' ? data.summary : '';
-  const keyConcepts = Array.isArray(data.keyConcepts) ? data.keyConcepts : [];
-  const bulletPoints = Array.isArray(data.bulletPoints) ? data.bulletPoints : [];
-  const studyTips = Array.isArray(data.studyTips) ? data.studyTips : [];
+  const keyConcepts = Array.isArray(data.keyConcepts)
+    ? data.keyConcepts.filter(item => item && typeof item.concept === 'string' && item.concept.trim())
+    : [];
+  const bulletPoints = Array.isArray(data.bulletPoints)
+    ? data.bulletPoints.filter(item => typeof item === 'string' && item.trim())
+    : [];
+  const studyTips = Array.isArray(data.studyTips)
+    ? data.studyTips.filter(item => typeof item === 'string' && item.trim())
+    : [];
 
   const toggleSpeak = (text, id) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -71,11 +88,14 @@ export default function StudyGuide({ data, notes, apiBase, isDemoMode }) {
 
   const handleGenerateMnemonics = async () => {
     if (loadingMnemonics || !keyConcepts.length) return;
+    const reqId = ++mnemonicReqIdRef.current;
     setLoadingMnemonics(true);
     setMnemonicError('');
 
     if (isDemoMode) {
-      setTimeout(() => {
+      demoTimerRef.current = setTimeout(() => {
+        demoTimerRef.current = null;
+        if (mnemonicReqIdRef.current !== reqId) return;
         setMnemonics(MOCK_MNEMONICS);
         setLoadingMnemonics(false);
       }, 600);
@@ -103,12 +123,18 @@ export default function StudyGuide({ data, notes, apiBase, isDemoMode }) {
       if (!Array.isArray(result)) {
         throw new Error("Unexpected response format while generating mnemonics.");
       }
-      setMnemonics(result);
+      if (mnemonicReqIdRef.current === reqId) {
+        setMnemonics(result.filter(m => m && (m.term || m.phrase)));
+      }
     } catch (e) {
       console.error(e);
-      setMnemonicError(e.message || "Failed to generate mnemonics.");
+      if (mnemonicReqIdRef.current === reqId) {
+        setMnemonicError(e.message || "Failed to generate mnemonics.");
+      }
     } finally {
-      setLoadingMnemonics(false);
+      if (mnemonicReqIdRef.current === reqId) {
+        setLoadingMnemonics(false);
+      }
     }
   };
 
