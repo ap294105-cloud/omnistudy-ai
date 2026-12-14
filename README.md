@@ -10,10 +10,10 @@ This repository is organized as a multi-app workspace:
 
 | Module | Stack | Purpose |
 | --- | --- | --- |
-| [`backend/`](./backend) | Python, Flask, `google-generativeai`, `pypdf` | REST API gateway powered by Gemini 2.5 Flash for study generation, chat tutoring, PDF text extraction, audio transcription, essay grading, and mnemonic creation |
-| [`frontend/`](./frontend) | React 19, Vite, KaTeX, Lucide React | Dark-themed study workspace with multi-notebook storage, interactive SVG mind maps, SM-2 flashcards, quizzes, essay grader, match game, and Pomodoro timer |
-| [`android-app/`](./android-app) | Kotlin, Jetpack Compose, Android WebView | Native Android companion wrapper connecting to the web workspace (`http://10.0.2.2:5173` on emulator) |
-| [`portfolio/`](./portfolio) | React 19, React Three Fiber, GSAP, Lenis, Tailwind CSS | Interactive 3D developer portfolio showcasing OmniStudy AI and related projects |
+| [`backend/`](./backend/README.md) | Python, Flask, `google-generativeai`, `pypdf` | REST API gateway powered by Gemini 2.5 Flash for study generation, chat tutoring, PDF text extraction, audio transcription, essay grading, and mnemonic creation |
+| [`frontend/`](./frontend/README.md) | React 19, Vite, KaTeX, Lucide React | Dark-themed study workspace with multi-notebook storage, interactive SVG mind maps, SM-2 flashcards, quizzes, essay grader, match game, and Pomodoro timer |
+| [`android-app/`](./android-app/README.md) | Kotlin, Jetpack Compose, Android WebView | Native Android companion wrapper connecting to the web workspace (`http://10.0.2.2:5173` on emulator) |
+| [`portfolio/`](./portfolio/README.md) | React 19, React Three Fiber, GSAP, Lenis, Tailwind CSS | Interactive 3D developer portfolio showcasing OmniStudy AI and related projects |
 
 ---
 
@@ -59,13 +59,21 @@ This repository is organized as a multi-app workspace:
 
 ### 1. Configure Environment Variables
 
-Create a `.env` file in the repository root or inside `backend/`:
+Copy `backend/.env.example` to `.env` in the repository root or inside `backend/`:
 
 ```env
 GEMINI_API_KEY=your_gemini_api_key_here
+PORT=5000
+FLASK_DEBUG=false
 ```
 
-### 2. Run the Flask Backend
+Optionally configure `frontend/.env` if the backend runs on a custom URL:
+
+```env
+VITE_API_BASE=http://localhost:5000
+```
+
+### 2. Run & Test the Flask Backend
 
 ```bash
 cd backend
@@ -79,7 +87,12 @@ pip install -r requirements.txt
 python app.py
 ```
 
-The API server runs at `http://localhost:5000`.
+The API server runs at `http://localhost:5000`. To run backend unit tests:
+
+```bash
+cd backend
+python -m unittest discover -s tests -v
+```
 
 ### 3. Run the React Frontend
 
