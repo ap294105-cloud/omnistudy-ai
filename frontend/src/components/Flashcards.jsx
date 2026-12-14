@@ -3,14 +3,28 @@ import { ChevronLeft, ChevronRight, CheckCircle2, RotateCcw, HelpCircle, Eye, Vo
 
 function readCourseReviews(courseId) {
   try {
-    return JSON.parse(localStorage.getItem(`study_reviews_${courseId}`)) || {};
+    const parsed = JSON.parse(localStorage.getItem(`study_reviews_${courseId}`));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
   } catch {
     return {};
   }
 }
 
+function isCardDue(review, nowMs) {
+  if (!review || review.nextReviewDate == null) return true;
+  const dueMs = new Date(review.nextReviewDate).getTime();
+  return Number.isNaN(dueMs) ? true : dueMs <= nowMs;
+}
+
 export default function Flashcards({ data, courseId }) {
-  const cards = data || [];
+  const cards = Array.isArray(data)
+    ? data
+        .filter(c => c && (typeof c.question === 'string' || typeof c.answer === 'string'))
+        .map((c, idx) => ({
+          ...c,
+          id: c.id !== undefined && c.id !== null && String(c.id).trim() !== '' ? String(c.id) : `fc-${idx}`
+        }))
+    : [];
   const advanceTimerRef = useRef(null);
   
   // Spaced Repetition Scheduling States
@@ -47,12 +61,9 @@ export default function Flashcards({ data, courseId }) {
   };
 
   // If filtering due today, filter cards
-  const filteredCards = filterDueToday 
-    ? cards.filter(card => {
-        const review = cardReviews[card.id];
-        if (!review) return true; // New cards are due!
-        return new Date(review.nextReviewDate) <= new Date();
-      })
+  const nowMs = Date.now();
+  const filteredCards = filterDueToday
+    ? cards.filter(card => isCardDue(cardReviews[card.id], nowMs))
     : cards;
 
   // Reset current index if it overflows due to list size changes
@@ -102,52 +113,60 @@ export default function Flashcards({ data, courseId }) {
   };
 
   const handleMarkConfidence = (status) => {
+    if (advanceTimerRef.current) return;
     const card = filteredCards[currentIndex];
     if (!card) return;
 
     const now = Date.now();
     const existingReview = cardReviews[card.id] || { easeFactor: 2.5, intervalDays: 0 };
-    
+    const easeFactor = Number.isFinite(existingReview.easeFactor) ? existingReview.easeFactor : 2.5;
+    const intervalDays = Number.isFinite(existingReview.intervalDays) ? existingReview.intervalDays : 0;
+
     let nextInterval = 1;
-    let nextEase = existingReview.easeFactor;
+    let nextEase = easeFactor;
 
     if (status === 'mastered') {
-      if (existingReview.intervalDays === 0) {
+      if (intervalDays === 0) {
         nextInterval = 4; // 4 days for first mastery
-      } else if (existingReview.intervalDays === 4) {
+      } else if (intervalDays === 4) {
         nextInterval = 7;
       } else {
-        nextInterval = Math.round(existingReview.intervalDays * existingReview.easeFactor);
+        nextInterval = Math.round(intervalDays * easeFactor);
       }
-      nextEase = Math.min(3.0, existingReview.easeFactor + 0.15);
+      nextEase = Math.min(3.0, easeFactor + 0.15);
     } else {
       // Need review
       nextInterval = 1; // 1 day
-      nextEase = Math.max(1.3, existingReview.easeFactor - 0.2);
+      nextEase = Math.max(1.3, easeFactor - 0.2);
     }
 
     const nextReviewDate = now + nextInterval * 24 * 60 * 60 * 1000;
+    const reviewRecord = {
+      status,
+      easeFactor: nextEase,
+      intervalDays: nextInterval,
+      nextReviewDate,
+      lastStudied: now
+    };
 
-    updateCardReviews(prev => ({
-      ...prev,
-      [card.id]: {
-        status,
-        easeFactor: nextEase,
-        intervalDays: nextInterval,
-        nextReviewDate,
-        lastStudied: now
-      }
-    }));
+    const wasDueFilter = filterDueToday;
+    const currentLen = filteredCards.length;
+    setIsFlipped(false);
 
-    // Auto-advance
-    if (advanceTimerRef.current) {
-      clearTimeout(advanceTimerRef.current);
-    }
-    const maxIdx = filteredCards.length - 1;
     advanceTimerRef.current = setTimeout(() => {
       advanceTimerRef.current = null;
-      setCurrentIndex(prev => (prev < maxIdx ? prev + 1 : prev));
-      setIsFlipped(false);
+      updateCardReviews(prev => ({
+        ...prev,
+        [card.id]: reviewRecord
+      }));
+      if (wasDueFilter) {
+        // Removing this card from the due queue shifts the next card into currentIndex
+        const nextLen = Math.max(0, currentLen - 1);
+        setCurrentIndex(prev => (nextLen === 0 ? 0 : Math.min(prev, nextLen - 1)));
+      } else {
+        const maxIdx = Math.max(0, currentLen - 1);
+        setCurrentIndex(prev => (prev < maxIdx ? prev + 1 : prev));
+      }
     }, 300);
   };
 
@@ -229,10 +248,7 @@ export default function Flashcards({ data, courseId }) {
               onClick={() => { setFilterDueToday(true); setCurrentIndex(0); }}
             >
               <Calendar size={12} />
-              Due Today ({cards.filter(c => {
-                const r = cardReviews[c.id];
-                return !r || new Date(r.nextReviewDate) <= new Date();
-              }).length})
+              Due Today ({cards.filter(c => isCardDue(cardReviews[c.id], nowMs)).length})
             </button>
           </div>
           
