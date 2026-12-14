@@ -12,13 +12,15 @@ export function useScrollProgress() {
   const setActiveSection = useAppStore((s) => s.setActiveSection);
 
   useEffect(() => {
+    const triggers = [];
+
     // Small delay to ensure DOM is ready
     const timer = setTimeout(() => {
       sections.forEach((id) => {
         const el = document.getElementById(id);
         if (!el) return;
 
-        ScrollTrigger.create({
+        const trigger = ScrollTrigger.create({
           trigger: el,
           start: 'top bottom',
           end: 'bottom top',
@@ -29,12 +31,13 @@ export function useScrollProgress() {
           onEnter: () => setActiveSection(id),
           onEnterBack: () => setActiveSection(id),
         });
+        triggers.push(trigger);
       });
     }, 100);
 
     return () => {
       clearTimeout(timer);
-      ScrollTrigger.getAll().forEach((t) => t.kill());
+      triggers.forEach((t) => t.kill());
     };
   }, [setScrollProgress, setActiveSection]);
 }

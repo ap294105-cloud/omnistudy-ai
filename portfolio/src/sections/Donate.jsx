@@ -5,9 +5,11 @@ import { siteConfig } from '../config/site';
 
 export default function Donate() {
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [qrError, setQrError] = useState(false);
 
   useEffect(() => {
     if (!isModalOpen) return;
+    setQrError(false);
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         setIsModalOpen(false);
@@ -100,7 +102,19 @@ export default function Donate() {
                 whileHover={{ scale: 1.05, rotate: [0, -2, 2, 0] }}
               >
                 <div className="donate__qr-scanner" />
-                <img src={qrUrl} alt="UPI QR Code" className="donate__qr-image" />
+                {qrError ? (
+                  <div className="donate__qr-fallback" style={{ padding: '1.5rem', textAlign: 'center', fontSize: '0.9rem' }}>
+                    <p style={{ marginBottom: '0.5rem', opacity: 0.8 }}>QR image unavailable offline</p>
+                    <code style={{ fontWeight: 700, wordBreak: 'break-all' }}>{upiId}</code>
+                  </div>
+                ) : (
+                  <img
+                    src={qrUrl}
+                    alt="UPI QR Code"
+                    className="donate__qr-image"
+                    onError={() => setQrError(true)}
+                  />
+                )}
               </motion.div>
             </motion.div>
           </motion.div>
