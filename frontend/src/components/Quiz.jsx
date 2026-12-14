@@ -2,7 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { Check, X, RotateCcw, ArrowRight, HelpCircle } from 'lucide-react';
 
 export default function Quiz({ data }) {
-  const questions = Array.isArray(data) ? data : [];
+  const questions = Array.isArray(data)
+    ? data.filter(q => q && typeof q.question === 'string' && q.question.trim() && Array.isArray(q.options) && q.options.length > 0)
+    : [];
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedOption, setSelectedOption] = useState(null);
   const [score, setScore] = useState(0);
@@ -29,12 +31,17 @@ export default function Quiz({ data }) {
   const safeIdx = currentIdx < questions.length ? currentIdx : 0;
   const currentQuestion = questions[safeIdx];
   const options = Array.isArray(currentQuestion?.options) ? currentQuestion.options : [];
+  const correctIdx = Number.isInteger(currentQuestion?.correctAnswer) &&
+    currentQuestion.correctAnswer >= 0 &&
+    currentQuestion.correctAnswer < options.length
+    ? currentQuestion.correctAnswer
+    : 0;
   const totalQuestions = questions.length;
   
   const handleOptionClick = (optionIndex) => {
     if (selectedOption !== null) return; // Answer already submitted
 
-    const isCorrect = optionIndex === currentQuestion.correctAnswer;
+    const isCorrect = optionIndex === correctIdx;
     setSelectedOption(optionIndex);
 
     if (isCorrect) {
@@ -128,7 +135,7 @@ export default function Quiz({ data }) {
               let icon = null;
 
               if (isAnswered) {
-                if (idx === currentQuestion.correctAnswer) {
+                if (idx === correctIdx) {
                   btnClass = "correct";
                   icon = <Check size={16} style={{ color: 'var(--secondary)' }} />;
                 } else if (idx === selectedOption) {
@@ -153,9 +160,9 @@ export default function Quiz({ data }) {
 
           {/* Explanation panel */}
           {isAnswered && (
-            <div className={`quiz-feedback ${selectedOption === currentQuestion.correctAnswer ? 'success' : 'error'}`}>
+            <div className={`quiz-feedback ${selectedOption === correctIdx ? 'success' : 'error'}`}>
               <div className="feedback-title">
-                {selectedOption === currentQuestion.correctAnswer ? (
+                {selectedOption === correctIdx ? (
                   <>
                     <Check size={16} style={{ color: 'var(--secondary)' }} />
                     <span className="correct">Correct!</span>

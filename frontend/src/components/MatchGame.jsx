@@ -1,8 +1,24 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { HelpCircle, RefreshCw, Trophy, Clock, Check } from 'lucide-react';
 
+function shuffleArray(items) {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function getValidConcepts(data) {
+  if (!Array.isArray(data?.keyConcepts)) return [];
+  return data.keyConcepts.filter(
+    item => item && typeof item.concept === 'string' && item.concept.trim() && typeof item.definition === 'string' && item.definition.trim()
+  );
+}
+
 export default function MatchGame({ data }) {
-  const keyConcepts = Array.isArray(data?.keyConcepts) ? data.keyConcepts : [];
+  const keyConcepts = getValidConcepts(data);
   const errorTimerRef = useRef(null);
   
   const [deck, setDeck] = useState([]);
@@ -21,7 +37,7 @@ export default function MatchGame({ data }) {
       errorTimerRef.current = null;
     }
 
-    const concepts = Array.isArray(data?.keyConcepts) ? data.keyConcepts : [];
+    const concepts = getValidConcepts(data);
     if (concepts.length < 2) {
       setDeck([]);
       setSelectedId(null);
@@ -35,7 +51,7 @@ export default function MatchGame({ data }) {
     }
     
     // Choose at most 4 random concepts
-    const shuffled = [...concepts].sort(() => 0.5 - Math.random());
+    const shuffled = shuffleArray(concepts);
     const selectedConcepts = shuffled.slice(0, Math.min(4, concepts.length));
     
     const termCards = selectedConcepts.map((item, idx) => ({
@@ -53,7 +69,7 @@ export default function MatchGame({ data }) {
     }));
 
     // Merge and scramble
-    const fullDeck = [...termCards, ...defCards].sort(() => 0.5 - Math.random());
+    const fullDeck = shuffleArray([...termCards, ...defCards]);
     setDeck(fullDeck);
     setSelectedId(null);
     setMatchedIds(new Set());
