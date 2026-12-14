@@ -3,6 +3,8 @@ import { ZoomIn, ZoomOut, Maximize2, Info, MessageSquare, Sparkles } from 'lucid
 
 export default function MindMap({ data, onAskAboutConcept, onExpandConcept }) {
   const containerRef = useRef(null);
+  const dragOriginRef = useRef({ x: 0, y: 0 });
+  const didDragRef = useRef(false);
   const [selectedNode, setSelectedNode] = useState(null);
   const [hoveredNode, setHoveredNode] = useState(null);
   const [transform, setTransform] = useState({ x: 50, y: 50, zoom: 0.95 });
@@ -20,7 +22,22 @@ export default function MindMap({ data, onAskAboutConcept, onExpandConcept }) {
       return;
     }
 
-    const rawNodes = data.nodes;
+    const seenNodeIds = new Set();
+    const rawNodes = data.nodes.filter(n => {
+      if (!n || typeof n.id !== 'string' || !n.id.trim() || seenNodeIds.has(n.id)) {
+        return false;
+      }
+      seenNodeIds.add(n.id);
+      return true;
+    });
+
+    if (rawNodes.length === 0) {
+      setNodes([]);
+      setEdges([]);
+      setSelectedNode(null);
+      return;
+    }
+
     const rawEdges = Array.isArray(data.edges) ? data.edges : [];
 
     // 1. Find root node
@@ -96,8 +113,8 @@ export default function MindMap({ data, onAskAboutConcept, onExpandConcept }) {
     // Map positioned nodes
     const positionedNodes = rawNodes.map(n => ({
       ...n,
-      x: positions[n.id].x,
-      y: positions[n.id].y
+      x: positions[n.id]?.x ?? 120,
+      y: positions[n.id]?.y ?? 60
     }));
 
     setNodes(positionedNodes);
@@ -131,12 +148,17 @@ export default function MindMap({ data, onAskAboutConcept, onExpandConcept }) {
   const handleMouseDown = (e) => {
     // Only drag if left click and clicking on canvas background, not on buttons/sidebar
     if (e.button !== 0 || e.target.closest('button') || e.target.closest('.mindmap-sidebar') || e.target.closest('.mindmap-controls')) return;
+    didDragRef.current = false;
+    dragOriginRef.current = { x: e.clientX, y: e.clientY };
     setIsDragging(true);
     setDragStart({ x: e.clientX - transform.x, y: e.clientY - transform.y });
   };
 
   const handleMouseMove = (e) => {
     if (!isDragging) return;
+    if (Math.hypot(e.clientX - dragOriginRef.current.x, e.clientY - dragOriginRef.current.y) > 4) {
+      didDragRef.current = true;
+    }
     setTransform(prev => ({
       ...prev,
       x: e.clientX - dragStart.x,
@@ -243,6 +265,10 @@ export default function MindMap({ data, onAskAboutConcept, onExpandConcept }) {
                   className="node-group"
                   onClick={(e) => {
                     e.stopPropagation();
+                    if (didDragRef.current) {
+                      didDragRef.current = false;
+                      return;
+                    }
                     setSelectedNode(node);
                   }}
                   onMouseEnter={() => setHoveredNode(node)}
@@ -308,23 +334,26 @@ export default function MindMap({ data, onAskAboutConcept, onExpandConcept }) {
 
       {/* Details Side Drawer */}
       <div className="mindmap-sidebar glass-panel" style={{ borderLeft: '1px solid var(--border-color)', borderRadius: '0' }}>
-        {selectedNode ? (
+        {selectedNode ? (() => {
+          const selectedLabel = typeof selectedNode.label === 'string' && selectedNode.label.trim() ? selectedNode.label : 'Untitled';
+          const selectedType = selectedNode.type || 'detail';
+          return (
           <>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.75rem', marginBottom: '0.5rem' }}>
               <h3 style={{ fontSize: '1.2rem', fontWeight: 700 }}>Concept Details</h3>
               <span className={`flashcard-tag`} style={{ 
-                background: selectedNode.type === 'root' ? 'rgba(99, 102, 241, 0.1)' : selectedNode.type === 'topic' ? 'rgba(168, 85, 247, 0.1)' : 'rgba(16, 185, 129, 0.1)',
-                color: selectedNode.type === 'root' ? 'var(--primary)' : selectedNode.type === 'topic' ? 'var(--accent)' : 'var(--secondary)',
-                border: `1px solid ${selectedNode.type === 'root' ? 'rgba(99, 102, 241, 0.2)' : selectedNode.type === 'topic' ? 'rgba(168, 85, 247, 0.2)' : 'rgba(16, 185, 129, 0.2)'}`
+                background: selectedType === 'root' ? 'rgba(99, 102, 241, 0.1)' : selectedType === 'topic' ? 'rgba(168, 85, 247, 0.1)' : 'rgba(16, 185, 129, 0.1)',
+                color: selectedType === 'root' ? 'var(--primary)' : selectedType === 'topic' ? 'var(--accent)' : 'var(--secondary)',
+                border: `1px solid ${selectedType === 'root' ? 'rgba(99, 102, 241, 0.2)' : selectedType === 'topic' ? 'rgba(168, 85, 247, 0.2)' : 'rgba(16, 185, 129, 0.2)'}`
               }}>
-                {selectedNode.type}
+                {selectedType}
               </span>
             </div>
             
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', flex: 1 }}>
               <div>
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Name</span>
-                <p style={{ fontSize: '1.1rem', fontWeight: 600, marginTop: '2px', color: 'var(--text-primary)' }}>{selectedNode.label}</p>
+                <p style={{ fontSize: '1.1rem', fontWeight: 600, marginTop: '2px', color: 'var(--text-primary)' }}>{selectedLabel}</p>
               </div>
 
               <div>
@@ -340,7 +369,7 @@ export default function MindMap({ data, onAskAboutConcept, onExpandConcept }) {
                 <button 
                   className="btn btn-accent"
                   style={{ width: '100%' }}
-                  onClick={() => onExpandConcept(selectedNode.id, selectedNode.label)}
+                  onClick={() => onExpandConcept(selectedNode.id, selectedLabel)}
                 >
                   <Sparkles size={16} />
                   Deep Dive (Expand Node)
@@ -350,14 +379,15 @@ export default function MindMap({ data, onAskAboutConcept, onExpandConcept }) {
               <button 
                 className="btn btn-primary"
                 style={{ width: '100%' }}
-                onClick={() => onAskAboutConcept(selectedNode.label)}
+                onClick={() => onAskAboutConcept(selectedLabel)}
               >
                 <MessageSquare size={16} />
                 Ask AI about this
               </button>
             </div>
           </>
-        ) : (
+          );
+        })() : (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--text-muted)', textAlign: 'center', gap: '10px' }}>
             <Info size={32} />
             <p>Click any concept node in the Mind Map to see its definition and details.</p>
