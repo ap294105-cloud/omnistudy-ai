@@ -1,59 +1,87 @@
 import os
 import json
+import re
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from dotenv import load_dotenv
 import google.generativeai as genai
 
-# Load environment variables
-load_dotenv()
-# Also check for .env in the parent directory (project root)
-parent_env = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '.env')
-if os.path.exists(parent_env):
-    load_dotenv(dotenv_path=parent_env)
+PARENT_ENV_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '.env')
+
+
+def load_env_files():
+    """Load backend and root .env files without clobbering explicit process environment vars."""
+    load_dotenv(override=False)
+    if os.path.exists(PARENT_ENV_PATH):
+        load_dotenv(dotenv_path=PARENT_ENV_PATH, override=False)
+
+
+load_env_files()
 
 app = Flask(__name__)
 CORS(app)
 
-# Reload env variables on every request to dynamically pick up new API keys
+
+# Check .env files when GEMINI_API_KEY is not yet populated in the environment
 @app.before_request
 def reload_env():
-    load_dotenv(override=True)
-    parent_env = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '.env')
-    if os.path.exists(parent_env):
-        load_dotenv(dotenv_path=parent_env, override=True)
+    if not os.environ.get("GEMINI_API_KEY", "").strip():
+        load_env_files()
+
 
 def safe_json_loads(text):
-    import re
     if not isinstance(text, str) or not text.strip():
         raise json.JSONDecodeError("Empty response text", text or "", 0)
 
-    text = text.strip()
+    candidate = text.strip()
 
-    # Remove markdown formatting if present
-    if text.startswith("```"):
-        lines = text.splitlines()
-        if lines and lines[0].startswith("```"):
-            lines = lines[1:]
-        if lines and lines[-1].strip() == "```":
-            lines = lines[:-1]
-        text = "\n".join(lines).strip()
+    # Extract fenced JSON block even if preceded or followed by explanatory prose
+    fence_match = re.search(r"```(?:json)?\s*([\s\S]*?)```", candidate, flags=re.IGNORECASE)
+    if fence_match:
+        candidate = fence_match.group(1).strip()
 
-    if not text:
+    if not candidate:
         raise json.JSONDecodeError("Empty JSON content after stripping fences", "", 0)
 
     try:
-        return json.loads(text)
+        return json.loads(candidate)
     except json.JSONDecodeError as je:
-        # Try cleaning trailing commas or control chars
-        # Remove trailing commas in objects and arrays
-        cleaned = re.sub(r',\s*([\]}])', r'\1', text)
-        # Remove control characters
+        # Remove trailing commas in objects/arrays and strip unescaped control chars
+        cleaned = re.sub(r',\s*([\]}])', r'\1', candidate)
         cleaned = re.sub(r'[\x00-\x1F\x7F]', '', cleaned)
         try:
             return json.loads(cleaned)
         except Exception:
             raise je
+
+
+def validate_generated_payload(gen_type, payload):
+    """Verify AI-generated JSON matches the structural shape expected by the frontend."""
+    if gen_type == "all":
+        if not isinstance(payload, dict):
+            return False, "Expected JSON object for 'all' study package."
+        if not isinstance(payload.get("mindmap"), dict) or not isinstance(payload["mindmap"].get("nodes"), list):
+            return False, "Generated 'mindmap' must be an object with a 'nodes' list."
+        if not isinstance(payload.get("guide"), dict):
+            return False, "Generated 'guide' must be a JSON object."
+        if not isinstance(payload.get("flashcards"), list):
+            return False, "Generated 'flashcards' must be a JSON array."
+        if not isinstance(payload.get("quiz"), list):
+            return False, "Generated 'quiz' must be a JSON array."
+        return True, None
+    if gen_type == "mindmap":
+        if not isinstance(payload, dict) or not isinstance(payload.get("nodes"), list):
+            return False, "Generated mindmap must be a JSON object with a 'nodes' list."
+        return True, None
+    if gen_type == "guide":
+        if not isinstance(payload, dict):
+            return False, "Generated study guide must be a JSON object."
+        return True, None
+    if gen_type in ("flashcards", "quiz"):
+        if not isinstance(payload, list):
+            return False, f"Generated '{gen_type}' payload must be a JSON array."
+        return True, None
+    return False, "Unsupported generation type."
 
 
 def extract_response_text(response):
@@ -245,8 +273,11 @@ Input notes:
             }
         )
         raw_text = extract_response_text(response)
-        # Load and validate json parsing
+        # Load and validate json parsing and shape
         result = safe_json_loads(raw_text)
+        valid, shape_err = validate_generated_payload(gen_type, result)
+        if not valid:
+            return jsonify({"error": shape_err}), 502
         return jsonify(result)
     except json.JSONDecodeError as je:
         import traceback
@@ -301,8 +332,10 @@ Context Notes:
     # alongside the chat history and the user's latest query.
     history_str = ""
     for msg in messages[:-1]:
+        content = get_trimmed_str(msg, "content")
+        if not content:
+            continue
         role = "Student" if msg.get("role") == "user" else "Tutor"
-        content = msg.get("content", "")
         history_str += f"{role}: {content}\n\n"
 
     full_prompt = f"""{system_instruction}
@@ -438,6 +471,8 @@ Input notes:
         )
         raw_text = extract_response_text(response)
         result = safe_json_loads(raw_text)
+        if not isinstance(result, dict) or not isinstance(result.get("nodes"), list):
+            return jsonify({"error": "Concept expansion response must be a JSON object with a 'nodes' list."}), 502
         return jsonify(result)
     except json.JSONDecodeError as je:
         return jsonify({
@@ -535,6 +570,8 @@ Return ONLY valid structured JSON. Do not include conversational text or formatt
         )
         raw_text = extract_response_text(response)
         result = safe_json_loads(raw_text)
+        if not isinstance(result, dict):
+            return jsonify({"error": "Essay grading response must be a JSON object."}), 502
         return jsonify(result)
     except json.JSONDecodeError as je:
         return jsonify({
@@ -593,6 +630,8 @@ Return ONLY valid structured JSON.
         )
         raw_text = extract_response_text(response)
         result = safe_json_loads(raw_text)
+        if not isinstance(result, list):
+            return jsonify({"error": "Mnemonics response must be a JSON array."}), 502
         return jsonify(result)
     except json.JSONDecodeError as je:
         return jsonify({
@@ -605,7 +644,17 @@ Return ONLY valid structured JSON.
         traceback.print_exc()
         return jsonify({"error": str(e)}), 500
 
+
+def parse_port(raw_port, default=5000):
+    """Parse PORT environment value safely, falling back to default on invalid input."""
+    try:
+        port = int(str(raw_port).strip())
+        return port if 1 <= port <= 65535 else default
+    except (TypeError, ValueError):
+        return default
+
+
 if __name__ == '__main__':
-    port = int(os.environ.get("PORT", 5000))
+    port = parse_port(os.environ.get("PORT"), 5000)
     debug_mode = os.environ.get("FLASK_DEBUG", "false").strip().lower() in ("1", "true", "yes")
     app.run(debug=debug_mode, port=port)
