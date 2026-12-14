@@ -983,7 +983,7 @@ The general chemical equation representing photosynthesis is:
                     {activeTab === 'quiz' && <Quiz data={generatedData.quiz} />}
                     {activeTab === 'chat' && <Chat messages={chatMessages} onSendMessage={handleSendMessage} isGenerating={isChatGenerating} />}
                     {activeTab === 'match' && <MatchGame data={generatedData.guide} />}
-                    {activeTab === 'grader' && <EssayGrader notes={notes} apiBase={API_BASE} isDemoMode={isDemoMode} />}
+                    {activeTab === 'grader' && <EssayGrader courseId={activeCourseId} notes={notes} apiBase={API_BASE} isDemoMode={isDemoMode} />}
                     {activeTab === 'pomodoro' && <PomodoroTimer />}
                   </>
                 )}

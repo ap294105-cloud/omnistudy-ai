@@ -1,12 +1,39 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Award, Edit3, AlertCircle, Send, CheckCircle } from 'lucide-react';
 
-export default function EssayGrader({ notes, apiBase, isDemoMode }) {
+function formatScore(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return '--';
+  return `${Math.max(0, Math.min(100, Math.round(num)))}%`;
+}
+
+export default function EssayGrader({ courseId, notes, apiBase, isDemoMode }) {
   const [question, setQuestion] = useState("Explain the central theme and main concepts of your uploaded study material, describing how they connect.");
   const [answer, setAnswer] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [report, setReport] = useState(null);
+  const reqIdRef = useRef(0);
+  const demoTimerRef = useRef(null);
+
+  useEffect(() => {
+    reqIdRef.current += 1;
+    if (demoTimerRef.current) {
+      clearTimeout(demoTimerRef.current);
+      demoTimerRef.current = null;
+    }
+    setReport(null);
+    setError("");
+    setLoading(false);
+  }, [courseId]);
+
+  useEffect(() => {
+    return () => {
+      if (demoTimerRef.current) {
+        clearTimeout(demoTimerRef.current);
+      }
+    };
+  }, []);
 
   const MOCK_ESSAY_GRADE = {
     grade: 85,
@@ -44,12 +71,15 @@ export default function EssayGrader({ notes, apiBase, isDemoMode }) {
       return;
     }
 
+    const reqId = ++reqIdRef.current;
     setLoading(true);
     setError("");
     setReport(null);
 
     if (isDemoMode) {
-      setTimeout(() => {
+      demoTimerRef.current = setTimeout(() => {
+        demoTimerRef.current = null;
+        if (reqIdRef.current !== reqId) return;
         setReport(MOCK_ESSAY_GRADE);
         setLoading(false);
       }, 700);
@@ -79,12 +109,21 @@ export default function EssayGrader({ notes, apiBase, isDemoMode }) {
       }
 
       const data = await res.json();
-      setReport(data);
+      if (!data || typeof data !== 'object' || Array.isArray(data)) {
+        throw new Error("Unexpected response format while grading essay.");
+      }
+      if (reqIdRef.current === reqId) {
+        setReport(data);
+      }
     } catch (err) {
       console.error(err);
-      setError(err.message || "An error occurred during grading.");
+      if (reqIdRef.current === reqId) {
+        setError(err.message || "An error occurred during grading.");
+      }
     } finally {
-      setLoading(false);
+      if (reqIdRef.current === reqId) {
+        setLoading(false);
+      }
     }
   };
 
@@ -174,7 +213,7 @@ export default function EssayGrader({ notes, apiBase, isDemoMode }) {
               
               <div style={{ textAlign: 'center', background: 'rgba(99, 102, 241, 0.1)', border: '1px solid rgba(99, 102, 241, 0.2)', borderRadius: '12px', padding: '8px 16px' }}>
                 <span style={{ fontSize: '0.75rem', color: 'var(--primary)', fontWeight: 600, textTransform: 'uppercase' }}>Overall Score</span>
-                <h3 style={{ fontSize: '1.75rem', fontWeight: 900, color: 'var(--text-primary)', margin: 0 }}>{report.grade}%</h3>
+                <h3 style={{ fontSize: '1.75rem', fontWeight: 900, color: 'var(--text-primary)', margin: 0 }}>{formatScore(report.grade)}</h3>
               </div>
             </div>
 
@@ -182,15 +221,15 @@ export default function EssayGrader({ notes, apiBase, isDemoMode }) {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '15px' }}>
               <div className="glass-panel" style={{ padding: '1rem', textAlign: 'center', background: 'rgba(255,255,255,0.01)' }}>
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Accuracy</span>
-                <h4 style={{ fontSize: '1.4rem', fontWeight: 800, marginTop: '4px', color: 'var(--secondary)' }}>{report.accuracyScore}%</h4>
+                <h4 style={{ fontSize: '1.4rem', fontWeight: 800, marginTop: '4px', color: 'var(--secondary)' }}>{formatScore(report.accuracyScore)}</h4>
               </div>
               <div className="glass-panel" style={{ padding: '1rem', textAlign: 'center', background: 'rgba(255,255,255,0.01)' }}>
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Completeness</span>
-                <h4 style={{ fontSize: '1.4rem', fontWeight: 800, marginTop: '4px', color: 'var(--accent)' }}>{report.detailScore}%</h4>
+                <h4 style={{ fontSize: '1.4rem', fontWeight: 800, marginTop: '4px', color: 'var(--accent)' }}>{formatScore(report.detailScore)}</h4>
               </div>
               <div className="glass-panel" style={{ padding: '1rem', textAlign: 'center', background: 'rgba(255,255,255,0.01)' }}>
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Clarity</span>
-                <h4 style={{ fontSize: '1.4rem', fontWeight: 800, marginTop: '4px', color: 'var(--warning)' }}>{report.clarityScore}%</h4>
+                <h4 style={{ fontSize: '1.4rem', fontWeight: 800, marginTop: '4px', color: 'var(--warning)' }}>{formatScore(report.clarityScore)}</h4>
               </div>
             </div>
 

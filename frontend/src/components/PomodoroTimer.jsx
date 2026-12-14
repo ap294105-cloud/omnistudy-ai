@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Play, Pause, RotateCcw, CheckCircle, Coffee, Brain } from 'lucide-react';
 
 const TIMES = {
@@ -6,6 +6,7 @@ const TIMES = {
   shortBreak: 300,   // 5m
   longBreak: 900     // 15m
 };
+const CIRCUMFERENCE = 2 * Math.PI * 45;
 
 export default function PomodoroTimer() {
   const [mode, setMode] = useState('focus'); // 'focus', 'shortBreak', 'longBreak'
@@ -13,30 +14,42 @@ export default function PomodoroTimer() {
   const [isRunning, setIsRunning] = useState(false);
   const [completedSessions, setCompletedSessions] = useState(0);
   const [completionNotice, setCompletionNotice] = useState('');
+  const endTimeRef = useRef(null);
+  const secondsLeftRef = useRef(secondsLeft);
+  secondsLeftRef.current = secondsLeft;
 
   useEffect(() => {
-    if (!isRunning) return;
-
-    if (secondsLeft === 0) {
-      setIsRunning(false);
-      if (mode === 'focus') {
-        setCompletedSessions(prev => prev + 1);
-        setCompletionNotice('Focus session complete! Time for a short break.');
-        setMode('shortBreak');
-        setSecondsLeft(TIMES.shortBreak);
-      } else {
-        setCompletionNotice('Break complete! Ready to focus again?');
-        setMode('focus');
-        setSecondsLeft(TIMES.focus);
-      }
+    if (!isRunning) {
+      endTimeRef.current = null;
       return;
     }
 
+    // Anchor countdown to wall-clock target time so background tab throttling cannot cause drift
+    const startSeconds = secondsLeftRef.current > 0 ? secondsLeftRef.current : TIMES[mode];
+    endTimeRef.current = Date.now() + startSeconds * 1000;
+
     const timer = setInterval(() => {
-      setSecondsLeft(prev => Math.max(0, prev - 1));
-    }, 1000);
+      if (!endTimeRef.current) return;
+      const remaining = Math.max(0, Math.ceil((endTimeRef.current - Date.now()) / 1000));
+      if (remaining === 0) {
+        endTimeRef.current = null;
+        setIsRunning(false);
+        if (mode === 'focus') {
+          setCompletedSessions(prev => prev + 1);
+          setCompletionNotice('Focus session complete! Time for a short break.');
+          setMode('shortBreak');
+          setSecondsLeft(TIMES.shortBreak);
+        } else {
+          setCompletionNotice('Break complete! Ready to focus again?');
+          setMode('focus');
+          setSecondsLeft(TIMES.focus);
+        }
+        return;
+      }
+      setSecondsLeft(prev => (prev === remaining ? prev : remaining));
+    }, 250);
     return () => clearInterval(timer);
-  }, [isRunning, secondsLeft, mode]);
+  }, [isRunning, mode]);
 
   const switchMode = (newMode) => {
     setIsRunning(false);
@@ -68,7 +81,8 @@ export default function PomodoroTimer() {
   // Radial progress calculations
   const totalDuration = TIMES[mode];
   const progressRatio = secondsLeft / totalDuration;
-  const strokeDashoffset = 283 - (283 * progressRatio);
+  const strokeDashoffset = CIRCUMFERENCE - (CIRCUMFERENCE * progressRatio);
+  const activeColor = mode === 'focus' ? 'var(--primary)' : 'var(--secondary)';
 
   return (
     <div className="view-container">
@@ -117,13 +131,13 @@ export default function PomodoroTimer() {
               cy="50"
               r="45"
               fill="none"
-              stroke={mode === 'focus' ? 'var(--primary)' : 'var(--secondary)'}
+              stroke={activeColor}
               strokeWidth="4"
-              strokeDasharray="283"
+              strokeDasharray={CIRCUMFERENCE}
               strokeDashoffset={strokeDashoffset}
               strokeLinecap="round"
               transform="rotate(-90 50 50)"
-              style={{ transition: 'stroke-dashoffset 1s linear', filter: 'drop-shadow(0 0 4px var(--primary))' }}
+              style={{ transition: 'stroke-dashoffset 0.25s linear', filter: `drop-shadow(0 0 4px ${activeColor})` }}
             />
           </svg>
           
