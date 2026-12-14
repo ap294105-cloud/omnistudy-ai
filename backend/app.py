@@ -319,6 +319,33 @@ Tutor:"""
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
+MAX_AUDIO_BYTES = 20 * 1024 * 1024
+AUDIO_EXT_MIME_MAP = {
+    ".wav": "audio/wav",
+    ".mp3": "audio/mpeg",
+    ".ogg": "audio/ogg",
+    ".oga": "audio/ogg",
+    ".webm": "audio/webm",
+    ".m4a": "audio/mp4",
+    ".mp4": "audio/mp4",
+    ".aac": "audio/aac",
+    ".flac": "audio/flac",
+}
+
+
+def resolve_audio_mime_type(filename, content_type):
+    """Determine a valid audio MIME type from content_type or file extension."""
+    raw_mime = (content_type or "").split(";")[0].strip().lower()
+    if raw_mime.startswith("audio/"):
+        return raw_mime
+    ext = os.path.splitext((filename or "").strip().lower())[1]
+    if ext in AUDIO_EXT_MIME_MAP:
+        return AUDIO_EXT_MIME_MAP[ext]
+    if raw_mime == "video/webm":
+        return "audio/webm"
+    return "audio/wav"
+
+
 @app.route('/api/parse-pdf', methods=['POST'])
 def parse_pdf():
     if 'file' not in request.files:
@@ -333,6 +360,14 @@ def parse_pdf():
 
     try:
         from pypdf import PdfReader
+        from pypdf.errors import PdfReadError
+
+        file.stream.seek(0, os.SEEK_END)
+        file_size = file.stream.tell()
+        file.stream.seek(0)
+        if file_size == 0:
+            return jsonify({"error": "Uploaded PDF file is empty."}), 400
+
         reader = PdfReader(file)
         if reader.is_encrypted:
             return jsonify({"error": "Encrypted PDFs are not supported. Please upload an unlocked PDF."}), 400
@@ -348,6 +383,8 @@ def parse_pdf():
             return jsonify({"error": "No extractable text found in the uploaded PDF."}), 422
 
         return jsonify({"text": cleaned_text})
+    except PdfReadError as err:
+        return jsonify({"error": f"Invalid or corrupted PDF file: {str(err)}"}), 400
     except Exception as e:
         return jsonify({"error": f"Failed to parse PDF: {str(e)}"}), 500
 
@@ -430,9 +467,10 @@ def transcribe_audio():
         audio_bytes = file.read()
         if not audio_bytes:
             return jsonify({"error": "Uploaded audio file is empty."}), 400
+        if len(audio_bytes) > MAX_AUDIO_BYTES:
+            return jsonify({"error": "Audio file exceeds the 20 MB inline transcription limit."}), 413
 
-        raw_mime = (file.content_type or "").split(";")[0].strip().lower()
-        mime_type = raw_mime if raw_mime.startswith("audio/") else "audio/wav"
+        mime_type = resolve_audio_mime_type(file.filename, file.content_type)
         
         prompt = "Transcribe this audio recording into detailed, clear study notes. Organize the transcript with clear headers, key points, and definitions where appropriate so the student can study it."
         
