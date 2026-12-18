@@ -1,6 +1,6 @@
 // Personal data, projects, experience — edit this file to update content
 export const siteConfig = {
-  name: 'AdityaPandey',
+name: 'Aditya Pandey',
   title: 'Full-Stack Developer',
   subtitle: 'Cloud & AI Enthusiast',
   bio: 'Passionate developer navigating the intersection of Full-Stack Development, Cloud Computing, and Artificial Intelligence. I build structured, scalable applications and continuously push the boundaries of modern web technology.',
@@ -54,10 +54,10 @@ export const siteConfig = {
       tags: ['Python', 'JavaScript', 'Full-Stack'],
       image: null,
       github: 'https://github.com/ap294105-cloud/Academix-School-Management-System-At-Industrial-Grade',
-    live:'https://academix
+          live: 'https://academix-demo-sigma.vercel.app',
     },
     {
-      title: 'Portfolio 3D',
+      title:  'Portfolio 3D',
       description:
         'This immersive 3D portfolio website built with React Three Fiber, GSAP scroll animations, and cinematic design.',
       tags: ['Three.js', 'R3F', 'GSAP', 'React'],
