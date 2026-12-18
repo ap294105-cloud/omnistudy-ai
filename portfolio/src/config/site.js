@@ -1,6 +1,6 @@
 // Personal data, projects, experience — edit this file to update content
 export const siteConfig = {
-  name: 'Aditya Pandey',
+  name: 'AdityaPandey',
   title: 'Full-Stack Developer',
   subtitle: 'Cloud & AI Enthusiast',
   bio: 'Passionate developer navigating the intersection of Full-Stack Development, Cloud Computing, and Artificial Intelligence. I build structured, scalable applications and continuously push the boundaries of modern web technology.',
@@ -54,7 +54,7 @@ export const siteConfig = {
       tags: ['Python', 'JavaScript', 'Full-Stack'],
       image: null,
       github: 'https://github.com/ap294105-cloud/Academix-School-Management-System-At-Industrial-Grade',
-      live: 'https://academixmanagementsystem.netlify.app/',
+    live:'https://academix
     },
     {
       title: 'Portfolio 3D',
@@ -78,9 +78,9 @@ export const siteConfig = {
       ],
     },
     {
-      role: 'Diploma in CS & Engineering',
-      company: 'Chattrapati Shahuji Maharaj Govt Polytechnic College, Ambedkarnagar',
-      period: 'Present',
+      role: 'BTech CSE (AI/ML)',
+     company: 'Sharda University Agra',
+     period: '2026 — 2030',
       highlights: [
         'Passed 12th standard with Computer Science',
         'Building end-to-end projects combining web and AI technologies',
